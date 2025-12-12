@@ -11,7 +11,7 @@ name = "uniffi_benchmarks"
 bench = false
 
 [dependencies]
-uniffi = { path = "../../uniffi", default-features = false }
+uniffi = { path = "../../uniffi", default-features = false, features=["pointer-ffi"] }
 uniffi_bindgen = {path = "../../uniffi_bindgen", features = ["bindgen-tests", "test-util"]}
 uniffi-bindgen-kotlin-jni = {path = "../../uniffi-bindgen-kotlin-jni", features = ["test-util"]}
 uniffi-bindgen-kotlin-jni-runtime = {path = "../../uniffi-bindgen-kotlin-jni/runtime", optional = true}

@@ -5,13 +5,7 @@ internal const val UNIFFI_CALL_SUCCESS = 0.toByte()
 internal const val UNIFFI_CALL_ERROR = 1.toByte()
 internal const val UNIFFI_CALL_UNEXPECTED_ERROR = 2.toByte()
 
-@Structure.FieldOrder("code", "error_buf")
-internal open class UniffiRustCallStatus : Structure() {
-    @JvmField var code: Byte = UNIFFI_CALL_SUCCESS
-    @JvmField var error_buf: RustBuffer.ByValue = RustBuffer.ByValue()
-
-    class ByValue: UniffiRustCallStatus(), Structure.ByValue
-
+internal open class UniffiRustCallStatus(val code: Byte, val errorBuf: RustBuffer) {
     fun isSuccess(): Boolean {
         return code == UNIFFI_CALL_SUCCESS
     }
@@ -25,12 +19,7 @@ internal open class UniffiRustCallStatus : Structure() {
     }
 
     companion object {
-        fun create(code: Byte, errorBuf: RustBuffer.ByValue): UniffiRustCallStatus.ByValue {
-            val callStatus = UniffiRustCallStatus.ByValue()
-            callStatus.code = code
-            callStatus.error_buf = errorBuf
-            return callStatus
-        }
+        fun default() = UniffiRustCallStatus(UNIFFI_CALL_SUCCESS, RustBuffer.default())
     }
 }
 
@@ -42,52 +31,7 @@ class InternalException(message: String) : kotlin.Exception(message)
  * @suppress
  */
 interface UniffiRustCallStatusErrorHandler<E> {
-    fun lift(error_buf: RustBuffer.ByValue): E;
-}
-
-/**
- * Reusable native memory for the `RustCallStatus` out-parameter of Kotlin -> Rust calls.
- *
- * Every FFI function that can fail takes a pointer to a `RustCallStatus`, which Rust writes to
- * only when the call fails. Passing a `UniffiRustCallStatus` JNA `Structure` for it means
- * allocating the Structure (and its nested `RustBuffer` and native `Memory`) on every call, and
- * JNA copying it to and from native memory by reflection before and after the call. That costs
- * far more than the call itself. Instead, FFI functions take the status as a plain `Pointer` to
- * this buffer, and a `Structure` is only built when Rust reports an error.
- *
- * Rust expects the caller to have set the status to success before the call, and leaves it alone
- * when the call succeeds. One buffer per thread is enough, even when a call re-enters Rust from a
- * callback interface on the same thread, as long as whoever reads a failure also resets the
- * buffer (`takeFailure`). The buffer is then all zeros at every moment except between Rust
- * writing a failure and the caller reading it, so an inner call's failure can't become the
- * result of the call it's nested in, and a successful call reads the zeros Rust left untouched.
- *
- * Thread safety: each thread has its own buffer (a `ThreadLocal`), and Rust only writes to the
- * status during the call, on the calling thread, so a buffer is never shared between threads.
- *
- * @suppress
- */
-internal object UniffiRustCallStatusBuffer {
-    private val size: Int = UniffiRustCallStatus().size()
-
-    // Not `ThreadLocal.withInitial`, which needs Android API level 26.
-    private val buffer = object : ThreadLocal<com.sun.jna.Memory>() {
-        override fun initialValue() = com.sun.jna.Memory(size.toLong()).also { it.clear() }
-    }
-
-    // get() is nullable on some platforms (Android) and not on others (JDK).
-    // `!!` ensures it works in both environments.
-    // `get()` never returns a null value since we implement `initialValue()`.
-    fun get(): Pointer = buffer.get()!!
-
-    /** Copy a failed call's status out for the error handlers and reset the buffer to success. */
-    fun takeFailure(buffer: Pointer): UniffiRustCallStatus {
-        val status = UniffiRustCallStatus()
-        status.pointer.write(0, buffer.getByteArray(0, size), 0, size)
-        status.read()
-        buffer.setByte(0, UNIFFI_CALL_SUCCESS)
-        return status
-    }
+    fun lift(error_buf: RustBuffer): E;
 }
 
 // Helpers for calling Rust
@@ -97,13 +41,13 @@ internal object UniffiRustCallStatusBuffer {
 // Throw the exception for a failed call's UniffiRustCallStatus
 private fun<E: kotlin.Exception> uniffiHandleCallError(errorHandler: UniffiRustCallStatusErrorHandler<E>, status: UniffiRustCallStatus): Nothing {
     if (status.isError()) {
-        throw errorHandler.lift(status.error_buf)
+        throw errorHandler.lift(status.errorBuf)
     } else if (status.isPanic()) {
         // when the rust code sees a panic, it tries to construct a rustbuffer
         // with the message.  but if that code panics, then it just sends back
         // an empty buffer.
-        if (status.error_buf.len > 0) {
-            throw InternalException({{ Type::String.borrow()|lift_fn }}(status.error_buf))
+        if (status.errorBuf.len > 0) {
+            throw InternalException({{ Type::String.borrow()|lift_fn }}(status.errorBuf))
         } else {
             throw InternalException("Rust panic")
         }
@@ -118,7 +62,7 @@ private fun<E: kotlin.Exception> uniffiHandleCallError(errorHandler: UniffiRustC
  * @suppress
  */
 object UniffiNullRustCallStatusErrorHandler: UniffiRustCallStatusErrorHandler<InternalException> {
-    override fun lift(error_buf: RustBuffer.ByValue): InternalException {
+    override fun lift(error_buf: RustBuffer): InternalException {
         RustBuffer.free(error_buf)
         return InternalException("Unexpected CALL_ERROR")
     }

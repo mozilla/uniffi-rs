@@ -195,18 +195,6 @@
 {%- endfor %}
 {%- endmacro %}
 
-{#-
-// Arglist as used in the UniffiLib function declarations.
-// Note unfiltered name but ffi_type_name filters.
--#}
-{%- macro arg_list_ffi_decl(func) %}
-    {%- for arg in func.arguments() %}
-        {{- arg.name()|var_name }}: {{ arg.type_().borrow()|ffi_type_name_by_value(ci) -}},
-    {%- endfor %}
-    {#- A plain pointer rather than a `UniffiRustCallStatus` Structure, see `UniffiRustCallStatusBuffer` #}
-    {%- if func.has_rust_call_status_arg() %}uniffi_out_err: Pointer, {% endif %}
-{%- endmacro -%}
-
 {% macro field_name(field, field_num) %}
 {%- if field.name().is_empty() -%}
 v{{- field_num -}}
