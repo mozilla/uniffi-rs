@@ -94,19 +94,6 @@ internal object UniffiRustCallStatusBuffer {
 // In practice we usually need to be synchronized to call this safely, so it doesn't
 // synchronize itself
 
-// Call a rust function that returns a Result<>.  Pass in the Error class companion that corresponds to the Err
-//
-// `callback` receives a pointer to the `RustCallStatus` to pass to the FFI function.
-private inline fun <U, E: kotlin.Exception> uniffiRustCallWithError(errorHandler: UniffiRustCallStatusErrorHandler<E>, callback: (Pointer) -> U): U {
-    val status = UniffiRustCallStatusBuffer.get()
-    val return_value = callback(status)
-    // `code` is the first field, a single byte.
-    if (status.getByte(0) != UNIFFI_CALL_SUCCESS) {
-        uniffiHandleCallError(errorHandler, UniffiRustCallStatusBuffer.takeFailure(status))
-    }
-    return return_value
-}
-
 // Throw the exception for a failed call's UniffiRustCallStatus
 private fun<E: kotlin.Exception> uniffiHandleCallError(errorHandler: UniffiRustCallStatusErrorHandler<E>, status: UniffiRustCallStatus): Nothing {
     if (status.isError()) {
@@ -135,11 +122,6 @@ object UniffiNullRustCallStatusErrorHandler: UniffiRustCallStatusErrorHandler<In
         RustBuffer.free(error_buf)
         return InternalException("Unexpected CALL_ERROR")
     }
-}
-
-// Call a rust function that returns a plain value
-private inline fun <U> uniffiRustCall(callback: (Pointer) -> U): U {
-    return uniffiRustCallWithError(UniffiNullRustCallStatusErrorHandler, callback)
 }
 
 // Execute a lambda and return it's return value
