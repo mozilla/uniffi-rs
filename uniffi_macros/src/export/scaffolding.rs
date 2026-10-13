@@ -308,7 +308,7 @@ fn scaffolding_fn_legacy_ffi(
             let uniffi_lift_args = #lift_closure;
             ::uniffi::rust_call(call_status, || {
                 let result = match uniffi_lift_args() {
-                    ::std::result::Result::Ok(uniffi_args) => {
+                    ::std::result::Result::Ok(mut uniffi_args) => {
                         ::uniffi::deps::trace!("lift_args success: {}", #ffi_fn_name);
                         let uniffi_result = #rust_fn_call;
                         ::uniffi::deps::trace!("call success: {}", #ffi_fn_name);
@@ -355,7 +355,7 @@ fn scaffolding_async_fn_legacy_ffi(
             ::uniffi::rust_future_new::<_, #return_ty, _>(
                 async move {
                     match uniffi_lifted_args {
-                        ::std::result::Result::Ok(uniffi_args) => {
+                        ::std::result::Result::Ok(mut uniffi_args) => {
                             let uniffi_result = #future_expr.await;
                             Ok(#convert_result)
                         }
@@ -412,7 +412,7 @@ fn scaffolding_fn_pointer_ffi(
             let mut uniffi_call_status = <::uniffi::RustCallStatus as ::std::default::Default>::default();
             let uniffi_return_value = ::uniffi::rust_call(&mut uniffi_call_status, || {
                 match uniffi_lift_args() {
-                    ::std::result::Result::Ok(uniffi_args) => {
+                    ::std::result::Result::Ok(mut uniffi_args) => {
                         ::uniffi::deps::trace!("lift_args success: {}", #ffi_fn_name);
                         let uniffi_result = #rust_fn_call;
                         ::uniffi::deps::trace!("call success: {}", #ffi_fn_name);
@@ -479,7 +479,7 @@ fn scaffolding_async_fn_pointer_ffi(
             ::uniffi::pointer_ffi::rust_future_new::<_, #return_ty, _>(
                 async move {
                     match uniffi_lifted_args {
-                        ::std::result::Result::Ok(uniffi_args) => {
+                        ::std::result::Result::Ok(mut uniffi_args) => {
                             let uniffi_result = #future_expr.await;
                             Ok(#convert_result)
                         }
