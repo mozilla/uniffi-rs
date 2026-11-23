@@ -46,6 +46,10 @@
 - Kotlin: an error variant with a `String` or `Option<String>` field named `message` now compiles,
   and the field becomes the exception's `message`
   ([#2065](https://github.com/mozilla/uniffi-rs/issues/2065)).
+- Kotlin: Passing an object to Rust after `close()`, as an argument or inside a record or
+  collection, now throws `IllegalStateException`, like calling a method on it. Previously the
+  freed handle was cloned, which is undefined behavior on the Rust side
+  (via [#3034](https://github.com/mozilla/uniffi-rs/issues/3034)).
 - Kotlin, Python and Swift: imports listed in a custom type's `imports` config are no longer
   duplicated when the generated code already imports the same name. In Kotlin, a duplicate import,
   such as `java.nio.ByteBuffer`, failed to compile
