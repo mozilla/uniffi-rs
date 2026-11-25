@@ -2,9 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
-use camino::Utf8Path;
+use camino::{Utf8Path, Utf8PathBuf};
 use quote::format_ident;
 use syn::{ext::IdentExt, Ident};
 use uniffi_meta::MetadataGroup;
@@ -31,6 +31,8 @@ pub struct CrateRoot {
     /// That type wants to store a `Vec<&Item>` for each component of the path.
     module: Item,
     pub compile_env: CompileEnv,
+    /// Was this crate only parsed to resolve paths to the items that remote types are declared for?
+    pub remote: bool,
 }
 
 impl Ir {
@@ -47,6 +49,62 @@ impl Ir {
         file_path: &Utf8Path,
         compile_env: CompileEnv,
     ) -> Result<()> {
+        self._add_crate_root(crate_name, file_path, compile_env, false)
+    }
+
+    /// Add the crates that remote types are declared for
+    ///
+    /// We parse these crates so that we can resolve paths to their items.
+    /// They don't get any metadata of their own.
+    /// Call this after adding all other crates, since it resolves items to find the remote types.
+    ///
+    /// `find_crate` inputs a crate name and returns a (crate_root_path, compile_env) pair for it,
+    /// or `None` if the crate can't be found or shouldn't be parsed.
+    pub fn add_remote_crates(
+        &mut self,
+        mut find_crate: impl FnMut(&str) -> Option<(Utf8PathBuf, CompileEnv)>,
+    ) -> Result<()> {
+        let mut seen = HashSet::new();
+        // Use a loop, since the crates we add can re-export items from other crates.
+        loop {
+            self.resolve_items()?;
+            let mut crate_names = Vec::from_iter(self.unparsed_remote_crates()?);
+            crate_names.sort();
+            let mut added_crate = false;
+            for crate_name in crate_names {
+                if !seen.insert(crate_name.clone()) {
+                    continue;
+                }
+                if let Some((file_path, compile_env)) = find_crate(&crate_name) {
+                    self._add_crate_root(&crate_name, &file_path, compile_env, true)?;
+                    added_crate = true;
+                }
+            }
+            if !added_crate {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Names of the crates that remote types are imported from, but that we haven't parsed
+    ///
+    /// Call this after `resolve_items`.
+    fn unparsed_remote_crates(&self) -> Result<HashSet<String>> {
+        let mut cache = LookupCache::default();
+        for (crate_root, _) in self.crate_roots_and_paths() {
+            // Finding the remote items of a crate records the crates that we couldn't find.
+            crate_root.remote_items(self, &mut cache)?;
+        }
+        Ok(cache.unknown_crates)
+    }
+
+    fn _add_crate_root(
+        &mut self,
+        crate_name: &str,
+        file_path: &Utf8Path,
+        compile_env: CompileEnv,
+        remote: bool,
+    ) -> Result<()> {
         let crate_name = crate_name.replace("-", "_");
         let ident = format_ident!("{crate_name}");
         let module = Module::new_crate_root(ident.clone(), file_path, &compile_env)?;
@@ -55,6 +113,7 @@ impl Ir {
             CrateRoot {
                 module: Item::Module(module),
                 compile_env,
+                remote,
             },
         );
         Ok(())
@@ -85,7 +144,11 @@ impl Ir {
 
     pub fn into_metadata_group_map(self) -> Result<MetadataGroupMap> {
         let mut cache = LookupCache::default();
-        self.crate_roots_and_paths()
+        self.crate_roots
+            .values()
+            // We only parsed these crates to resolve paths
+            .filter(|crate_root| !crate_root.remote)
+            .map(|crate_root| (RPath::new(&crate_root.module), crate_root.module()))
             .map(|(mut module_path, module)| {
                 let mut group = MetadataGroup {
                     namespace: uniffi_meta::NamespaceMetadata {
@@ -202,6 +265,23 @@ impl Ir {
             .unwrap();
         }
         ir.resolve_items().expect("resolve_items failed");
+        ir
+    }
+
+    /// Like `new_for_test`, but also adds the crates from `remote_sources`
+    /// that remote types are declared for.
+    #[cfg(test)]
+    pub fn new_for_test_with_remote_crates(test_sources: &[&str], remote_sources: &[&str]) -> Self {
+        let mut ir = Self::new_for_test(test_sources);
+        ir.add_remote_crates(|crate_name| {
+            remote_sources.contains(&crate_name).then(|| {
+                (
+                    Utf8PathBuf::from(format!("src/test_src/{crate_name}.rs")),
+                    CompileEnv::new_for_test(),
+                )
+            })
+        })
+        .expect("add_remote_crates failed");
         ir
     }
 }

@@ -7,7 +7,10 @@
 //! Also handles resolving types, which is closely related.
 
 use core::fmt;
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 use proc_macro2::Span;
 use syn::{ext::IdentExt, spanned::Spanned, Ident, Path};
@@ -270,12 +273,196 @@ impl<'ir> RPath<'ir> {
                     trace!("  resolved to builtin: {item:?}");
                     Ok(RPath::new(item))
                 }
-                None => {
-                    trace!("  not found");
-                    Err(Error::new(self.file_id(), path.span(), NotFound))
-                }
+                None => match self.resolve_remote_item(ir, cache, path)? {
+                    Some(rpath) => {
+                        trace!("  resolved to remote item: {}", rpath.path_string());
+                        Ok(rpath)
+                    }
+                    None => {
+                        trace!("  not found");
+                        // Remember the crate name, `Ir::add_remote_crates` uses these.
+                        if path.segments.len() > 1 {
+                            cache.unknown_crates.insert(first_ident.unraw().to_string());
+                        }
+                        Err(Error::new(self.file_id(), path.span(), NotFound))
+                    }
+                },
             },
         }
+    }
+
+    /// Resolve a path to an item from a crate we didn't parse to the remote item for it
+    ///
+    /// Remote items are declared next to a `use` statement for the original item, for example
+    /// `use url::Url` followed by `#[uniffi::remote(Object)] pub struct Url;`.
+    /// Other modules can use the original path to refer to the item.
+    fn resolve_remote_item(
+        &self,
+        ir: &'ir Ir,
+        cache: &mut LookupCache<'ir>,
+        path: &Path,
+    ) -> Result<Option<Self>> {
+        let path = path_idents(path);
+        Ok(self
+            .crate_root()?
+            .remote_items(ir, cache)?
+            .iter()
+            .find(|item| item.original_paths.contains(&path))
+            .map(|item| item.path.clone()))
+    }
+
+    /// Find the remote item that this crate declared for an item from a crate we parsed
+    ///
+    /// Unlike [Self::resolve_remote_item], this matches the item rather than the path to it.
+    /// This means it also finds the remote item when the path goes through a re-export or a type
+    /// alias.
+    pub fn remote_item_for(
+        &self,
+        ir: &'ir Ir,
+        cache: &mut LookupCache<'ir>,
+        original: &Self,
+    ) -> Result<Option<Self>> {
+        Ok(self
+            .remote_items(ir, cache)?
+            .iter()
+            .find(|item| item.original_items.contains(original))
+            .map(|item| item.path.clone()))
+    }
+
+    /// Get the remote items for this crate
+    pub fn remote_items(
+        &self,
+        ir: &'ir Ir,
+        cache: &mut LookupCache<'ir>,
+    ) -> Result<Rc<Vec<RemoteItem<'ir>>>> {
+        let module_id = self.module()?.id;
+        if let Some(remote_items) = cache.remote_items.get(&module_id) {
+            return Ok(remote_items.clone());
+        }
+        // Finding the original items can lead back here.
+        // Don't match any remote items until we've collected them all.
+        cache.remote_items.insert(module_id, Rc::default());
+        let mut remote_items = vec![];
+        self.collect_remote_items(ir, cache, &mut remote_items)?;
+        let remote_items = Rc::new(remote_items);
+        cache.remote_items.insert(module_id, remote_items.clone());
+        Ok(remote_items)
+    }
+
+    /// Non-caching part of [Self::remote_items]
+    ///
+    /// Collects the remote items in this module and its submodules.
+    fn collect_remote_items(
+        &self,
+        ir: &'ir Ir,
+        cache: &mut LookupCache<'ir>,
+        remote_items: &mut Vec<RemoteItem<'ir>>,
+    ) -> Result<()> {
+        for item in self.module()?.items.iter() {
+            let path = match item {
+                Item::Module(_) => {
+                    self.append_child(item)
+                        .collect_remote_items(ir, cache, remote_items)?;
+                    continue;
+                }
+                // `use_remote_type!` items point to remote items in other crates
+                Item::UseRemoteType(path) => match self.resolve(ir, cache, path, Namespace::Type) {
+                    Ok(path) => path,
+                    Err(e) if e.is_not_found() || e.is_cycle_detected() => continue,
+                    Err(e) => return Err(e),
+                },
+                item if item.is_special() => self.append_child(item),
+                _ => continue,
+            };
+            let Some(ident) = path.item()?.ident() else {
+                continue;
+            };
+            let module_path = path.parent()?;
+            remote_items.push(RemoteItem {
+                original_paths: module_path.original_paths(&ident)?,
+                original_items: module_path.original_items(ir, cache, &ident)?,
+                path,
+            });
+        }
+        Ok(())
+    }
+
+    /// Paths to the original item for the remote item named `ident` in this module
+    ///
+    /// These come from a `use` statement that imports the item as `ident`, or from a type alias
+    /// named `ident`.
+    fn original_paths(&self, ident: &Ident) -> Result<Vec<Vec<String>>> {
+        let module = self.module()?;
+        let use_path = |ident: &Ident| {
+            module.items.iter().find_map(|item| match item {
+                Item::UseItem(use_item) if use_item.ident == *ident => {
+                    Some(path_idents(&use_item.path))
+                }
+                _ => None,
+            })
+        };
+        let mut paths = Vec::from_iter(use_path(ident));
+        for item in module.items.iter() {
+            let Item::Type(alias) = item else {
+                continue;
+            };
+            if alias.ident != *ident {
+                continue;
+            }
+            let syn::Type::Path(type_path) = &*alias.ty else {
+                continue;
+            };
+            let mut target = path_idents(&type_path.path);
+            // Expand the first segment if it was imported, for example `type Count = Value` with
+            // `use other_crate::Value` gives `other_crate::Value`.
+            if let Some(mut expanded) = use_path(&type_path.path.segments[0].ident.unraw()) {
+                expanded.extend(target.drain(1..));
+                target = expanded;
+            }
+            paths.push(target);
+        }
+        Ok(paths)
+    }
+
+    /// Find the original item for the remote item named `ident` in this module
+    ///
+    /// This follows `use` statements and type aliases, which only works for crates we parsed.
+    /// It returns the type aliases along the way and the item they lead to,
+    /// since other modules can use any of them to refer to the item.
+    fn original_items(
+        &self,
+        ir: &'ir Ir,
+        cache: &mut LookupCache<'ir>,
+        ident: &Ident,
+    ) -> Result<Vec<Self>> {
+        let mut items = vec![];
+        let mut next = self
+            .child(ir, cache, ident, Namespace::NonUniffiType)
+            .map(|child| child.path);
+        loop {
+            let path = match next {
+                Ok(path) if !items.contains(&path) => path,
+                Ok(_) => break,
+                Err(e) if e.is_not_found() || e.is_cycle_detected() => break,
+                Err(e) => return Err(e),
+            };
+            items.push(path.clone());
+            // Only follow type aliases for a plain path.
+            // `type Alias = Generic<T>` is not the same item as `Generic`.
+            let Item::Type(alias) = path.item()? else {
+                break;
+            };
+            let syn::Type::Path(ty) = &*alias.ty else {
+                break;
+            };
+            if ty.qself.is_some() || ty.path.segments.iter().any(|seg| !seg.arguments.is_none()) {
+                break;
+            }
+            next = path
+                .parent()?
+                .resolve(ir, cache, &ty.path, Namespace::NonUniffiType);
+        }
+        Ok(items)
     }
 
     /// Get a child item for this path
@@ -713,15 +900,32 @@ pub struct LookupCache<'ir> {
     // Cached results for `RPath::public_path_to_item()`
     // This maps path strings to lookup results
     pub public_paths: HashMap<String, Result<ItemNames>>,
+    // Cached results for `RPath::remote_items()`
+    // This maps crate root module ids to the remote items of the crate
+    pub remote_items: HashMap<usize, Rc<Vec<RemoteItem<'ir>>>>,
+    // Crate names from paths that we couldn't resolve, because we didn't parse the crate
+    pub unknown_crates: HashSet<String>,
+}
+
+/// A remote item and the original item it was declared for
+pub struct RemoteItem<'ir> {
+    pub path: RPath<'ir>,
+    /// Paths to the original item, as written in the `use` statement or type alias
+    pub original_paths: Vec<Vec<String>>,
+    /// The original item and the type aliases that lead to it.
+    /// This is empty if we didn't parse the crate that the item comes from.
+    pub original_items: Vec<RPath<'ir>>,
+}
+
+fn path_idents(path: &Path) -> Vec<String> {
+    path.segments
+        .iter()
+        .map(|seg| seg.ident.unraw().to_string())
+        .collect()
 }
 
 fn get_builtin_item(path: &Path) -> Option<&'static Item> {
-    let path = path
-        .segments
-        .iter()
-        .map(|seg| seg.ident.unraw().to_string())
-        .collect::<Vec<_>>()
-        .join("::");
+    let path = path_idents(path).join("::");
 
     match path.as_str() {
         "std::primitive::unit" | "core::primitive::unit" => {

@@ -12,3 +12,59 @@ pub enum LogLevel {
     Debug = 4,
     Trace = 5,
 }
+
+pub mod remote {
+    use url::Url;
+
+    #[uniffi::remote(Object)]
+    pub struct Url;
+
+    pub type Count = usize;
+
+    uniffi::custom_type!(Count, u64, {
+        remote,
+        lower: |count| count as u64,
+        try_lift: |value| Ok(value as usize),
+    });
+
+    use serde_json::Value;
+
+    pub type Json = Value;
+
+    uniffi::custom_type!(Json, String, {
+        remote,
+        lower: |json| json.to_string(),
+        try_lift: |value| Ok(serde_json::from_str(&value)?),
+    });
+}
+
+// Remote types for a crate that we parse in `test_remote_types_from_parsed_crates`
+pub mod parsed {
+    use remote_lib::{Config, Host};
+
+    #[uniffi::remote(Object)]
+    pub struct Host;
+
+    #[uniffi::remote(Record)]
+    pub struct Config {
+        pub name: String,
+    }
+
+    pub type Port = remote_lib::PortNumber;
+
+    uniffi::custom_type!(Port, u16, {
+        remote,
+        lower: |port| port.0,
+        try_lift: |value| Ok(remote_lib::PortNumber(value)),
+    });
+}
+
+pub mod consumer {
+    // Refers to the remote type by its original path, not the path of the remote item
+    use url::Url;
+
+    #[uniffi::export]
+    pub fn parse_url(url: Url) -> Url {
+        url
+    }
+}

@@ -29,6 +29,29 @@ exclude_packages = [
 ]
 ```
 
+## Remote types
+
+Remote types are declared for items from crates that don't depend on UniFFI.
+`uniffi_parse_rs` parses those crates as well, so that it can resolve paths to the original items.
+This means that exported functions can use any path to the original item,
+including paths that go through a re-export or a type alias:
+
+```
+use url::Url;
+
+#[uniffi::remote(Object)]
+pub struct Url;
+
+// In another module, this resolves to the remote type above
+#[uniffi::export]
+pub fn parse_url(input: String) -> url::Url { ... }
+```
+
+`skip_parsing` and `exclude_packages` also apply to these crates.
+If a crate isn't parsed, which is always the case for `std`,
+then only the path from the `use` statement or type alias next to the remote type works,
+plus paths to the remote type itself.
+
 # What works
 
 * `#[derive(uniffi::Record)]`, `#[derive(uniffi::Enum)]` and `#[derive(uniffi::Object)]`
@@ -48,6 +71,7 @@ exclude_packages = [
 * macros or build scripts (other than the specific macros listed above).
 * Parsing inside function bodies.  All items must be top-level items in their modules.
 * `use` statements or Type aliases that go through crates that aren't parsed.
+  Crates that remote types are declared for get parsed, see above.
 * Checksum checks are currently disabled (https://github.com/mozilla/uniffi-rs/issues/2932)
 
 # Extra requirements

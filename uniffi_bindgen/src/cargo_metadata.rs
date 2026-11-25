@@ -109,6 +109,29 @@ impl BindgenPathsLayer for CrateConfigSupplier {
     }
 
     fn get_source_crates(&self, source_crate: &str) -> Option<Vec<SourceCrate>> {
+        Some(self.find_source_crates(source_crate, should_parse_package))
+    }
+
+    fn get_remote_source_crate(&self, source_crate: &str, crate_name: &str) -> Option<SourceCrate> {
+        self.find_source_crates(source_crate, can_parse_package)
+            .into_iter()
+            .find(|source| source.crate_name.replace('-', "_") == crate_name)
+    }
+
+    fn set_build_script_mode(&mut self, mode: bool) {
+        self.build_script_mode = mode;
+    }
+}
+
+impl CrateConfigSupplier {
+    /// Find the dependencies of `source_crate`, including itself, that `filter` returns true for
+    ///
+    /// `filter` inputs a package and the packages that `source_crate` excludes from parsing.
+    fn find_source_crates(
+        &self,
+        source_crate: &str,
+        filter: impl Fn(&Package, &HashSet<String>) -> bool,
+    ) -> Vec<SourceCrate> {
         // Packages to process
         let mut todo_stack = vec![source_crate];
         // Packages we've already processed
@@ -136,7 +159,7 @@ impl BindgenPathsLayer for CrateConfigSupplier {
             if crate_name == source_crate {
                 exclude = build_exclude(package);
             }
-            if should_parse_package(package, &exclude) {
+            if filter(package, &exclude) {
                 if let Some((crate_name, src_path)) = find_src_lib(package) {
                     found.push((package.name.to_string(), crate_name, src_path.clone()));
                 }
@@ -187,36 +210,40 @@ impl BindgenPathsLayer for CrateConfigSupplier {
             }
         }
 
-        Some(
-            found
-                .into_iter()
-                .map(|(package_name, crate_name, src_path)| {
-                    let mut features = vec![];
-                    if let Some(f) = feature_map.get(package_name.as_str()) {
+        found
+            .into_iter()
+            .map(|(package_name, crate_name, src_path)| {
+                let mut features = vec![];
+                if let Some(f) = feature_map.get(package_name.as_str()) {
+                    features.extend(f.iter().map(|s| s.to_string()));
+                }
+                if enable_default_features.contains(package_name.as_str()) {
+                    if let Some(f) = default_feature_map.get(package_name.as_str()) {
                         features.extend(f.iter().map(|s| s.to_string()));
                     }
-                    if enable_default_features.contains(package_name.as_str()) {
-                        if let Some(f) = default_feature_map.get(package_name.as_str()) {
-                            features.extend(f.iter().map(|s| s.to_string()));
-                        }
-                    }
-                    SourceCrate {
-                        package_name,
-                        crate_name,
-                        features,
-                        src_path,
-                    }
-                })
-                .collect(),
-        )
-    }
-
-    fn set_build_script_mode(&mut self, mode: bool) {
-        self.build_script_mode = mode;
+                }
+                SourceCrate {
+                    package_name,
+                    crate_name,
+                    features,
+                    src_path,
+                }
+            })
+            .collect()
     }
 }
 
 fn should_parse_package(package: &Package, exclude: &HashSet<String>) -> bool {
+    let depends_on_uniffi = package.dependencies.iter().any(|d| d.name == "uniffi");
+
+    depends_on_uniffi && can_parse_package(package, exclude)
+}
+
+/// Check that `skip_parsing` and `exclude_packages` allow parsing a package
+///
+/// This is the only check for packages that remote types are declared for,
+/// since those don't depend on UniFFI.
+fn can_parse_package(package: &Package, exclude: &HashSet<String>) -> bool {
     let skip_parsing = package
         .metadata
         .pointer("/uniffi/skip_parsing")
@@ -229,10 +256,9 @@ fn should_parse_package(package: &Package, exclude: &HashSet<String>) -> bool {
             })
         })
         .unwrap_or_default();
-    let depends_on_uniffi = package.dependencies.iter().any(|d| d.name == "uniffi");
     let excluded = exclude.contains(&package.name.replace("-", "_"));
 
-    depends_on_uniffi && !skip_parsing && !excluded
+    !skip_parsing && !excluded
 }
 
 fn build_exclude(package: &Package) -> HashSet<String> {

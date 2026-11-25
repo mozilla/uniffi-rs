@@ -250,7 +250,8 @@ impl<'ir> RPath<'ir> {
         cache: &mut LookupCache<'ir>,
         ty: &syn::Type,
     ) -> Result<Type> {
-        self._resolve_type(ir, cache, ty, &mut ResolveTypeContext::default())
+        let mut context = ResolveTypeContext::new(self.crate_root()?);
+        self._resolve_type(ir, cache, ty, &mut context)
             .map_err(|e| e.context(self.file_id(), ty.span(), "while resolving type"))
     }
 
@@ -360,7 +361,7 @@ impl<'ir> RPath<'ir> {
         ir: &'ir Ir,
         cache: &mut LookupCache<'ir>,
         mut ty: &syn::Type,
-        context: &mut ResolveTypeContext,
+        context: &mut ResolveTypeContext<'ir>,
     ) -> Result<Type> {
         // Unwrap paren/groups
         loop {
@@ -392,6 +393,14 @@ impl<'ir> RPath<'ir> {
                     return Ok(Type::SelfTy);
                 }
                 let path_to_type = self.resolve(ir, cache, &ty_path.path, Namespace::Type)?;
+                // If the crate declared a remote item for this item, then use that instead.
+                let path_to_type = match path_to_type.item()? {
+                    Item::NonUniffi(_, _) | Item::Type(_) => context
+                        .crate_root
+                        .remote_item_for(ir, cache, &path_to_type)?
+                        .unwrap_or(path_to_type),
+                    _ => path_to_type,
+                };
                 // We can use `mem::take` to remove the generic_params and use them for this lookup.
                 // If we need to recurse another level, we want a new set of generic params anyways.
                 let generics = GenericArgs::new_with_context_params(
@@ -595,8 +604,11 @@ impl<'ir> RPath<'ir> {
 }
 
 /// Context for `resolve_type` this tracks data needed for recursive calls via type aliases
-#[derive(Default)]
-struct ResolveTypeContext {
+struct ResolveTypeContext<'ir> {
+    /// Root of the crate that the type is used in
+    ///
+    /// Used to find the remote items that the crate declared.
+    crate_root: RPath<'ir>,
     /// Paths that we've seen while resolving a type.
     ///
     /// Used to detect cycles between type aliases
@@ -606,6 +618,16 @@ struct ResolveTypeContext {
     /// This stores the generic parameters from the previous type aliases.
     /// For example, `T`, `E` from `type ResultAlias<T, E=Error> = Result<T, E>`
     generic_params: HashMap<Ident, Type>,
+}
+
+impl<'ir> ResolveTypeContext<'ir> {
+    fn new(crate_root: RPath<'ir>) -> Self {
+        Self {
+            crate_root,
+            paths_seen: HashSet::default(),
+            generic_params: HashMap::default(),
+        }
+    }
 }
 
 pub struct GenericArgs<'a> {
@@ -736,7 +758,7 @@ impl<'a> GenericArgs<'a> {
                         ir,
                         cache,
                         default_ty,
-                        &mut ResolveTypeContext::default(),
+                        &mut ResolveTypeContext::new(type_mod.crate_root()?),
                     )?,
                 );
             } else {
@@ -1535,6 +1557,162 @@ pub mod tests {
                 name: "LogLevel".into(),
             })
         );
+        assert_eq!(
+            run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types::consumer", "Url", None),
+            Ok(uniffi_meta::Type::Object {
+                module_path: "remote_types::remote".into(),
+                name: "Url".into(),
+                imp: ObjectImpl::Struct,
+            })
+        );
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "url::parser::Url",
+                None
+            ),
+            Err(ErrorKind::NotFound)
+        );
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "anyhow::Error",
+                None
+            ),
+            Ok(uniffi_meta::Type::Object {
+                module_path: "remote_types".into(),
+                name: "AnyhowError".into(),
+                imp: ObjectImpl::Struct,
+            })
+        );
+        assert_eq!(
+            run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types::consumer", "usize", None),
+            Ok(uniffi_meta::Type::Custom {
+                module_path: "remote_types::remote".into(),
+                name: "Count".into(),
+                builtin: Box::new(uniffi_meta::Type::UInt64),
+            })
+        );
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "serde_json::Value",
+                None
+            ),
+            Ok(uniffi_meta::Type::Custom {
+                module_path: "remote_types::remote".into(),
+                name: "Json".into(),
+                builtin: Box::new(uniffi_meta::Type::String),
+            })
+        );
+    }
+
+    #[test]
+    fn test_remote_types_from_parsed_crates() {
+        let ir = Ir::new_for_test_with_remote_crates(
+            &["remote_types", "remote_types2"],
+            &["remote_lib", "remote_lib2"],
+        );
+        let mut cache = LookupCache::default();
+        let host = uniffi_meta::Type::Object {
+            module_path: "remote_types::parsed".into(),
+            name: "Host".into(),
+            imp: ObjectImpl::Struct,
+        };
+        let config = uniffi_meta::Type::Record {
+            module_path: "remote_types::parsed".into(),
+            name: "Config".into(),
+        };
+
+        for ty in [
+            "remote_lib::Host",
+            // The module that defines the item
+            "remote_lib::host::Host",
+            // Type alias in the other crate
+            "remote_lib::HostAlias",
+        ] {
+            assert_eq!(
+                run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types::consumer", ty, None),
+                Ok(host.clone()),
+                "{ty}"
+            );
+        }
+        // A different item with the same name
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "remote_lib::other::Host",
+                None
+            ),
+            Err(ErrorKind::InvalidType)
+        );
+        // `remote_lib` re-exports this one from `remote_lib2`
+        for ty in ["remote_lib::Config", "remote_lib2::Config"] {
+            assert_eq!(
+                run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types::consumer", ty, None),
+                Ok(config.clone()),
+                "{ty}"
+            );
+        }
+        // Remote custom type that was declared with a type alias
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "remote_lib::PortNumber",
+                None
+            ),
+            Ok(uniffi_meta::Type::Custom {
+                module_path: "remote_types::parsed".into(),
+                name: "Port".into(),
+                builtin: Box::new(uniffi_meta::Type::UInt16),
+            })
+        );
+        // `remote_types2` uses the remote type from `remote_types`
+        assert_eq!(
+            run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types2::consumer", "Host", None),
+            Ok(host.clone())
+        );
+        // `remote_types2` didn't declare this one
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types2::consumer",
+                "remote_lib::Config",
+                None
+            ),
+            Err(ErrorKind::InvalidType)
+        );
+        // We didn't parse `anyhow`, so this one still needs the path from the declaration
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "anyhow::Error",
+                None
+            ),
+            Ok(uniffi_meta::Type::Object {
+                module_path: "remote_types".into(),
+                name: "AnyhowError".into(),
+                imp: ObjectImpl::Struct,
+            })
+        );
+
+        // We only parse `remote_lib` and `remote_lib2` to resolve paths
+        let mut crate_names = Vec::from_iter(ir.into_metadata_group_map().unwrap().into_keys());
+        crate_names.sort();
+        assert_eq!(crate_names, ["remote_types", "remote_types2"]);
     }
 
     #[test]

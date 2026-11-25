@@ -84,6 +84,14 @@ impl BindgenLoader {
             for source in source_crates {
                 parser.add_crate_root(&source.crate_name, &source.src_path, source.features)?;
             }
+            // Also parse the crates that remote types are declared for,
+            // this lets us resolve paths to their items.
+            parser.add_remote_crates(|crate_name| {
+                let source = self
+                    .bindgen_paths
+                    .get_remote_source_crate(source_crate, crate_name)?;
+                Some((source.src_path, source.features))
+            })?;
             parser.into_uniffi_meta(|crate_name, udl_name| {
                 let Some(udl_path) = self.bindgen_paths.get_udl_path(crate_name, udl_name) else {
                     bail!("UDL file {udl_name:?} not found for crate {crate_name:?}");

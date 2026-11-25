@@ -94,6 +94,27 @@ impl Parser {
             .map_err(|e| anyhow::anyhow!("{e}"))
     }
 
+    /// Add the crates that remote types are declared for
+    ///
+    /// Call this after adding all other crates.
+    /// Parsing these crates lets us resolve paths to the original items of remote types,
+    /// including paths that go through a re-export or a type alias.
+    ///
+    /// `find_crate` inputs a crate name and returns a (crate_root_path, features) pair for it,
+    /// or `None` if the crate can't be found or shouldn't be parsed.
+    pub fn add_remote_crates<F>(&mut self, mut find_crate: F) -> anyhow::Result<()>
+    where
+        F: FnMut(&str) -> Option<(Utf8PathBuf, Vec<String>)>,
+    {
+        let target = self.target.clone();
+        self.ir
+            .add_remote_crates(|crate_name| {
+                let (path, features) = find_crate(crate_name)?;
+                Some((path, CompileEnv::new(target.clone(), features)))
+            })
+            .map_err(|e| anyhow::anyhow!("{e}"))
+    }
+
     /// Consume the parser into a [uniffi_meta::MetadataGroupMap]
     ///
     /// `udl_loader` inputs (crate_name, udl_namespace)
