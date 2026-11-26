@@ -65,6 +65,11 @@ pub struct NestedExternalInterface(pub Arc<ExternalInterface>);
 
 uniffi::custom_newtype!(NestedExternalInterface, Arc<ExternalInterface>);
 
+/// Like `NestedExternalRec`, but with more fields
+pub struct WrappedExternalNestedRec(pub ExternalNestedRec);
+
+uniffi::custom_newtype!(WrappedExternalNestedRec, ExternalNestedRec);
+
 #[derive(uniffi::Error, thiserror::Error, Debug)]
 pub enum ExternalError {
     #[error("Boom")]

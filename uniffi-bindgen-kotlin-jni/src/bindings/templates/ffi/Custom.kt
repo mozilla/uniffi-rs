@@ -1,5 +1,10 @@
 {%- let type_name = custom.self_type.type_kt %}
 
+{%- if !custom.builtin.lowers_to_primitive() %}
+{#- The generated code for other packages needs to refer to the deconstructed type (see External.kt) #}
+typealias {{ custom.self_type.lowered_type_kt() }} = {{ custom.builtin.lowered_type_kt() }}
+{%- endif %}
+
 @JvmName("{{ custom.self_type.lower_fn_kt() }}")
 fun {{ custom.self_type.lower_fn_kt() }}(value: {{ type_name }}): {{ custom.builtin.lowered_type_kt() }} {
     {%- if let Some(config) = custom.config %}
