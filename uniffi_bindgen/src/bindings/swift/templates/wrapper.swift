@@ -17,6 +17,9 @@ import {{ imported_class }}
 #if canImport({{ config.ffi_module_name() }})
 import {{ config.ffi_module_name() }}
 #endif
+{%- for module_name in self.module_imports() %}
+import {{ module_name }}
+{%- endfor %}
 
 {% include "RustBufferTemplate.swift" %}
 {% include "Helpers.swift" %}

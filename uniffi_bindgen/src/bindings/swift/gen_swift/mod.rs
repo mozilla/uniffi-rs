@@ -182,6 +182,9 @@ pub struct Config {
     custom_types: HashMap<String, CustomTypeConfig>,
     #[serde(default)]
     link_frameworks: Vec<String>,
+    generate_module_imports: Option<bool>,
+    #[serde(default)]
+    pub(super) external_modules: HashMap<String, String>,
     #[serde(default)]
     pub(super) exclude: Vec<String>,
     #[serde(default)]
@@ -290,6 +293,28 @@ impl Config {
     /// Whether to make generated records, enums and errors conform to `Codable`. Default: false.
     pub fn generate_codable_conformance(&self) -> bool {
         self.generate_codable_conformance.unwrap_or(false)
+    }
+
+    /// Whether to import the Swift module of each external type's crate, so that each crate's
+    /// `.swift` file can be compiled into its own module. Default: false, in which case all
+    /// generated `.swift` files must be compiled together into a single module.
+    pub fn generate_module_imports(&self) -> bool {
+        self.generate_module_imports.unwrap_or(false)
+    }
+
+    /// The Swift module that holds the bindings of the crate `crate_name`.
+    ///
+    /// In library mode every crate's configured `module_name` is known and is filled in here
+    /// (see `update_external_modules`); otherwise this falls back to the crate's namespace, which
+    /// is the default `module_name`.
+    fn external_module_name(&self, ci: &ComponentInterface, crate_name: &str) -> String {
+        match self.external_modules.get(crate_name) {
+            Some(name) => name.clone(),
+            None => ci
+                .namespace_for_module_path(crate_name)
+                .map(ToString::to_string)
+                .unwrap_or_else(|_| crate_name.to_string()),
+        }
     }
 
     /// Extra frameworks to link this Swift module against. This is populated in the modulemap file,
@@ -655,6 +680,21 @@ impl ModuleMap {
     }
 }
 
+/// The other crates whose types the generated code of `ci` names: the crates of its external types
+/// and of the traits its objects implement.
+pub(super) fn external_crate_names(ci: &ComponentInterface) -> BTreeSet<&str> {
+    let trait_types = ci
+        .object_definitions()
+        .iter()
+        .flat_map(|o| o.trait_impls())
+        .map(|t| &t.trait_ty);
+    ci.iter_external_types()
+        .chain(trait_types)
+        .filter_map(|t| t.crate_name())
+        .filter(|crate_name| *crate_name != ci.crate_name())
+        .collect()
+}
+
 #[derive(Template)]
 #[template(syntax = "swift", escape = "none", path = "wrapper.swift")]
 pub struct SwiftWrapper<'a> {
@@ -683,6 +723,25 @@ impl<'a> SwiftWrapper<'a> {
 
     pub fn imports(&self) -> Vec<String> {
         self.type_imports.iter().cloned().collect()
+    }
+
+    /// The Swift modules of the other crates whose types this crate uses, when
+    /// `generate_module_imports` is set.
+    ///
+    /// A crate whose module is this crate's own module is skipped: its types are in scope already.
+    pub fn module_imports(&self) -> Vec<String> {
+        if !self.config.generate_module_imports() {
+            return vec![];
+        }
+        let own_module = self.config.module_name();
+        external_crate_names(self.ci)
+            .into_iter()
+            .map(|crate_name| self.config.external_module_name(self.ci, crate_name))
+            .filter(|module_name| *module_name != own_module)
+            // Collect into a btree set to de-dup and order
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
     }
 
     pub fn initialization_fns(&self) -> Vec<String> {
