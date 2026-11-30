@@ -80,31 +80,11 @@ internal object {{ trait_impl }} {
                     {% if let Some(return_ty) = meth.return_type() %}+ {{ return_ty|ffi_serializer_name(ci) }}.size(){% endif %}
                 )
                 try {
-                    {%- match meth.throws_type() %}
-                    {%- when None %}
                     {%- if meth.return_type().is_some() %}val uniffiReturnValue = {% endif %}uniffiObj.{{ meth.name()|fn_name() }}(
                         {%- for arg in meth.arguments() %}
                         {{ arg|lift_fn }}({{ arg.name()|var_name }}),
                         {%- endfor %}
                     )
-                    {%- when Some(error_type) %}
-                    {% if meth.return_type().is_some() %}val uniffiReturnValue = {% endif %}try {
-                        uniffiObj.{{ meth.name()|fn_name() }}(
-                            {%- for arg in meth.arguments() %}
-                            {{ arg|lift_fn }}({{ arg.name()|var_name }}),
-                            {%- endfor %}
-                        )
-                    } catch(e: {{ error_type|type_name(ci) }}) {
-                        val uniffiReturnCursor = UniffiBufferCursor(returnFfiBuffer)
-                        UniffiFfiSerializerHandle.write(uniffiReturnCursor, uniffiCallback.data)
-                        UniffiFfiSerializerUniffiRustCallStatus.write(
-                            uniffiReturnCursor,
-                            UniffiRustCallStatus(UNIFFI_CALL_ERROR, {{ error_type|lower_fn }}(e))
-                        )
-                        uniffiCallback.callback.callback(returnFfiBuffer)
-                        return@uniffiAsyncCallback
-                    }
-                    {%- endmatch %}
 
                     val uniffiReturnCursor = UniffiBufferCursor(returnFfiBuffer)
                     UniffiFfiSerializerHandle.write(uniffiReturnCursor, uniffiCallback.data)
@@ -113,7 +93,17 @@ internal object {{ trait_impl }} {
                     {%- if let Some(return_type) = meth.return_type() %}
                     {{ return_type|ffi_serializer_name(ci) }}.write(uniffiReturnCursor, {{ return_type|lower_fn }}(uniffiReturnValue))
                     {%- endif %}
+                {%- if let Some(error_type) = meth.throws_type() %}
+                } catch(e: {{ error_type|type_name(ci) }}) {
+                    val uniffiReturnCursor = UniffiBufferCursor(returnFfiBuffer)
+                    UniffiFfiSerializerHandle.write(uniffiReturnCursor, uniffiCallback.data)
+                    UniffiFfiSerializerUniffiRustCallStatus.write(
+                        uniffiReturnCursor,
+                        UniffiRustCallStatus(UNIFFI_CALL_ERROR, {{ error_type|lower_fn }}(e))
+                    )
                     uniffiCallback.callback.callback(returnFfiBuffer)
+                    return@uniffiAsyncCallback
+                {%- endif %}
                 } catch(e: kotlin.Exception) {
                     val uniffiReturnCursor = UniffiBufferCursor(returnFfiBuffer)
                     UniffiFfiSerializerHandle.write(uniffiReturnCursor, uniffiCallback.data)
@@ -131,7 +121,9 @@ internal object {{ trait_impl }} {
                         )
                     }
                     uniffiCallback.callback.callback(returnFfiBuffer)
+                    return@uniffiAsyncCallback
                 }
+                uniffiCallback.callback.callback(returnFfiBuffer)
             }
         }
     }
