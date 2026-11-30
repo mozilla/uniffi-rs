@@ -74,13 +74,11 @@ mod test {
     }
 
     #[test]
-    #[ignore]
     fn test_methods() {
         run_tests(test_dir(), "tests/methods.kts");
     }
 
     #[test]
-    #[ignore]
     fn test_references() {
         run_tests(test_dir(), "tests/references.kts");
     }
@@ -122,7 +120,6 @@ mod test {
     }
 
     #[test]
-    #[ignore]
     fn test_udl() {
         run_tests(test_dir(), "tests/udl.kts");
     }

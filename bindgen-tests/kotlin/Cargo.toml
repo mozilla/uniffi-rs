@@ -25,10 +25,12 @@ uniffi-bindgen-tests = { path = "../lib", default-features = false, features = [
     "futures",
     "trait_interfaces",
     "defaults",
+    "methods",
     "references",
     "recursive_types",
     "time",
     "rust_traits",
     "external-types",
     "renames",
+    "udl",
 ] }
