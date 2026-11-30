@@ -244,10 +244,10 @@ pub unsafe fn rust_future_complete(ffi_buffer: *mut u8) {
 pub unsafe fn rust_future_free(ffi_buffer: *mut u8) {
     let mut args_buf = slice::from_raw_parts(ffi_buffer, ffi_buffer_size!((Handle, u64)));
     let handle = Handle::read(&mut args_buf);
-    trace!("rust_future_cancel(ptr): {handle:?}");
+    trace!("rust_future_free(ptr): {handle:?}");
     let future: Arc<Arc<dyn RustFuturePointerFfi>> =
-        Handle::into_arc_borrowed::<Arc<dyn RustFuturePointerFfi>>(handle);
-    (*future).clone().free()
+        Handle::into_arc::<Arc<dyn RustFuturePointerFfi>>(handle);
+    (*future).free()
 }
 
 /// Perform the initial work for calling a foreign async method
