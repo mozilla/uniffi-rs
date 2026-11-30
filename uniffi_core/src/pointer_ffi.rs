@@ -8,8 +8,8 @@ use std::{mem, slice, sync::Arc};
 
 use crate::{
     ffi::rustfuture::RustFuture, ffi_buffer_size, oneshot, FfiDefault, FfiSerialize,
-    FutureLowerReturn, Handle, LiftArgsError, RustBuffer, RustCallStatus, RustFutureCallback,
-    RustFuturePoll, UniffiCompatibleFuture,
+    FutureLowerReturn, Handle, LiftArgsError, LiftReturn, RustBuffer, RustCallStatus,
+    RustFutureCallback, RustFuturePoll, UniffiCompatibleFuture,
 };
 
 /// Pointer FFI callback function
@@ -254,38 +254,39 @@ pub unsafe fn rust_future_free(ffi_buffer: *mut u8) {
 ///
 /// Returns a BoundCallbackFn to send to the foreign code and a oneshot receiver to await in the
 /// Rust code
-pub fn start_foreign_future() -> (BoundCallbackFn, oneshot::Receiver<ForeignFutureFfiBuffer>) {
-    let (sender, receiver) = oneshot::channel::<ForeignFutureFfiBuffer>();
+pub fn start_foreign_future<T, UT>() -> (BoundCallbackFn, oneshot::Receiver<T>)
+where
+    T: LiftReturn<UT>,
+    T::ReturnType: FfiSerialize,
+{
+    let (sender, receiver) = oneshot::channel::<T>();
     let callback = BoundCallbackFn {
-        callback: foreign_future_complete,
+        callback: foreign_future_complete::<T, UT>,
         data: Handle::from_pointer(sender.into_raw()),
     };
 
     (callback, receiver)
 }
 
-/// Foreign future FFI buffer
+/// Complete a foreign future
 ///
-/// This is just a regular buffer wrapped in a newtype so that we can pass it over a oneshot
-/// channel.
-pub struct ForeignFutureFfiBuffer {
-    pub buf: *const u8,
-}
-
-unsafe impl Send for ForeignFutureFfiBuffer {}
-unsafe impl Sync for ForeignFutureFfiBuffer {}
-
 /// # Safety
 ///
-/// The `ffi_buffer` argument must be serialized according to the Pointer FFI protocol.
-pub unsafe extern "C" fn foreign_future_complete(ffi_buffer: *mut u8) {
-    let mut args_buf = slice::from_raw_parts(ffi_buffer, u64::SIZE);
-    let sender_raw = u64::read(&mut args_buf);
-    let channel: oneshot::Sender<ForeignFutureFfiBuffer> =
-        unsafe { oneshot::Sender::from_raw(sender_raw as *mut ()) };
-    channel.send(ForeignFutureFfiBuffer {
-        buf: args_buf.as_ptr(),
-    });
+/// The `return_ptr` argument must be serialized according to the Pointer FFI protocol.
+pub unsafe extern "C" fn foreign_future_complete<T, UT>(return_ptr: *mut u8)
+where
+    T: LiftReturn<UT>,
+    T::ReturnType: FfiSerialize,
+{
+    let mut return_buf = slice::from_raw_parts(
+        return_ptr,
+        ffi_buffer_size!((u64, RustCallStatus, T::ReturnType)),
+    );
+    let sender_raw = u64::read(&mut return_buf);
+    let sender: oneshot::Sender<T> = unsafe { oneshot::Sender::from_raw(sender_raw as *mut ()) };
+    let call_status = <RustCallStatus as FfiSerialize>::read(&mut return_buf);
+    let ffi_return = <T::ReturnType as FfiSerialize>::read(&mut return_buf);
+    sender.send(T::lift_foreign_return(ffi_return, call_status))
 }
 
 /// Stores the foreign future dropped callback and calls it once this is dropped.

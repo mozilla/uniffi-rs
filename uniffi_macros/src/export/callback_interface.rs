@@ -594,7 +594,7 @@ fn gen_method_impl_pointer_ffi(
                 unsafe {
                     let vtable = #vtable_once.get().unwrap_or_else(|| ::core::panic!("UniFFI: vtable not initialized for {}", #trait_name));
 
-                    let (uniffi_callback, uniffi_receiver) = ::uniffi::pointer_ffi::start_foreign_future();
+                    let (uniffi_callback, uniffi_receiver) = ::uniffi::pointer_ffi::start_foreign_future::<#return_ty, crate::UniFfiTag>();
 
                     let mut uniffi_ffi_buf = [
                         0_u8;
@@ -625,17 +625,9 @@ fn gen_method_impl_pointer_ffi(
                     });
 
                     // Await the callback and create a new FFI buffer for reading the result
-                    let uniffi_ffi_buf = uniffi_receiver.await.buf;
-
+                    let uniffi_return_value = uniffi_receiver.await;
                     ::uniffi::trace!("async callback complete {}::{}", #trait_name, #name);
-                    let mut uniffi_return_buf = ::std::slice::from_raw_parts(
-                        uniffi_ffi_buf,
-                        ::uniffi::ffi_buffer_size!((::uniffi::RustCallStatus, #lift_return_type))
-                    );
-                    let uniffi_call_status = <::uniffi::RustCallStatus as ::uniffi::FfiSerialize>::read(&mut uniffi_return_buf);
-                    let uniffi_return_value = <#lift_return_type as ::uniffi::FfiSerialize>::read(&mut uniffi_return_buf);
-                    ::uniffi::trace!("read result {}::{} ({uniffi_call_status:?} / {uniffi_return_value:?})", #trait_name, #name);
-                    #lift_foreign_return(uniffi_return_value, uniffi_call_status)
+                    uniffi_return_value
                 }
             }
         })
