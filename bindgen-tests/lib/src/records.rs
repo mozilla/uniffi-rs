@@ -58,8 +58,8 @@ impl LargeRec {
     }
 }
 
-// Record with more than 255 fields, counting the ones in nested records.
-// 255 is the maximum number of arguments for a JVM method.
+// Record with a very large number of fields, counting the ones in nested records.
+// This exists to try to overflow limits in bindings generators.
 #[derive(uniffi::Record, Clone)]
 pub struct NestedLargeRec {
     pub a: LargeRec,

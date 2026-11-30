@@ -70,14 +70,21 @@ pub fn standard_ffi_type_mapping(ty: &Type) -> Option<Vec<FfiType>> {
 
 /// Maximum number of JVM parameter slots a method can have.
 ///
+/// The JVM refuses to load a class that has a method over this limit.
+/// For us, that's the `Scaffolding` object if a native method takes too many arguments, and the
+/// class for the top-level functions if a lift function does.
+/// All native methods are in `Scaffolding`, so one method over the limit breaks every call.
+///
 /// See <https://docs.oracle.com/javase/specs/jvms/se17/html/jvms-4.html#jvms-4.3.3>
 pub const MAX_JVM_PARAMETER_SLOTS: usize = 255;
 
 /// Maximum number of JVM parameter slots that a record or enum can be deconstructed into.
 ///
 /// Types that would need more slots than this are passed as a FFI buffer instead.
-/// Without this limit, large types can go over [MAX_JVM_PARAMETER_SLOTS],
-/// which makes the JVM refuse to load the generated class.
+///
+/// This is much lower than [MAX_JVM_PARAMETER_SLOTS], since that limit is for the whole method.
+/// Functions can input several records and enums, and the generated functions add their own
+/// parameters, like a handle or a return pointer.
 pub const MAX_DECONSTRUCTED_SLOTS: usize = 32;
 
 /// Knows the FFI types for each type
