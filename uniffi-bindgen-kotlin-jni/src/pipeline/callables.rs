@@ -162,9 +162,17 @@ pub fn map_callable(
             .map(|ffi_arg| &ffi_arg.ty),
     );
     if matches!(kind, CallableKind::VTableMethod { .. }) {
-        // Callback methods can also input a return pointer or a oneshot handle
-        parameter_slots += FfiType::Int64.jvm_parameter_slots();
+        // Async callback methods input a oneshot handle.
+        // Sync callback methods input a return pointer, unless they return a primitive value or
+        // nothing and can't throw.
+        let has_return_pointer =
+            matches!(return_ffi, ReturnFfi::Deconstruct { .. }) || throws_type.is_some();
+        if input.async_data.is_some() || has_return_pointer {
+            parameter_slots += FfiType::Int64.jvm_parameter_slots();
+        }
     }
+    // In the future, we could handle this by passing all arguments in a single FFI buffer, as if
+    // they were the fields of one large record.
     if parameter_slots > ffi_types::MAX_JVM_PARAMETER_SLOTS {
         bail!(
             "{fully_qualified_name_rs} needs {parameter_slots} JVM parameter slots for its arguments, the maximum is {}",
