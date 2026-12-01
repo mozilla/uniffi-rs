@@ -80,6 +80,7 @@ mod visit_mut;
 pub use ffi::{
     FfiArgument, FfiCallbackFunction, FfiDefinition, FfiField, FfiFunction, FfiStruct, FfiType,
 };
+pub mod pointer_ffi;
 pub use uniffi_meta::Radix;
 use uniffi_meta::{
     crate_name, ConstructorMetadata, DefaultValueMetadata, LiteralMetadata, MethodMetadata,

@@ -7,7 +7,7 @@
 {%- macro to_ffi_call(func) -%}
     {%- match func.self_type() %}
     {%- when Some(Type::Object { .. }) %}
-    callWithHandle {
+    preventHandleFree {
         {%- call to_raw_ffi_call(func) %}{% endcall %}
     }
     {% else %}
@@ -16,27 +16,53 @@
 {%- endmacro %}
 
 {%- macro to_raw_ffi_call(func) -%}
-    {%- match func.throws_type() %}
-    {%- when Some(e) %}
-    {%- if ci.is_external(e) %}
-    uniffiRustCallWithError({{ e|type_name(ci) }}ExternalErrorHandler)
-    {%- else %}
-    uniffiRustCallWithError({{ e|type_name(ci) }})
-    {%- endif %}
-    {%- else %}
-    uniffiRustCall()
-    {%- endmatch %} { _status ->
-    UniffiLib.{{ func.ffi_func().name() }}(
-    {%- match func.self_type() %}
-    {%- when Some(Type::Object { .. }) %}
-        it,
-    {%- when Some(t) %}
-        {{- t|lower_fn }}(this),
-    {%- when None %}
-    {% endmatch %}
-        {% call arg_list_lowered(func) %}{% endcall -%}
-        _status)
-}
+    uniffiRun {
+        {%- let args = func.full_arguments() %}
+        {%- if !args.is_empty() %}
+        val uniffiFfiBuffer = Memory(
+            max(
+                // Size needed for the arguments
+                {%- for arg in args.iter() %}
+                {{ arg|ffi_serializer_name_for_arg(ci) }}.size(){% if !loop.last %} + {% endif %}
+                {%- endfor -%}
+                ,
+                // Size needed for the return value
+                {% if let Some(return_ty) = func.return_type() %}{{ return_ty|ffi_serializer_name(ci) }}.size() + {% endif -%}
+                UniffiFfiSerializerUniffiRustCallStatus.size()
+            )
+        )
+        {%- else %}
+        val uniffiFfiBuffer = Memory(
+            // Size needed for the return value
+            {% if let Some(return_ty) = func.return_type() %}{{ return_ty|ffi_serializer_name(ci) }}.size() + {% endif -%}
+            UniffiFfiSerializerUniffiRustCallStatus.size()
+        )
+        {%- endif %}
+        {%- if !args.is_empty() %}
+        val uniffiArgsCursor = UniffiBufferCursor(uniffiFfiBuffer)
+        {%- for arg in args.iter() %}
+        {{ arg|ffi_serializer_name_for_arg(ci) }}.write(uniffiArgsCursor, {{ arg|lower_fn_for_arg }}({{ arg|arg_name }}));
+        {%- endfor %}
+        {%- endif %}
+
+        UniffiLib.{{ func.ffi_func().pointer_ffi_name() }}(uniffiFfiBuffer)
+        val uniffiReturnCursor = UniffiBufferCursor(uniffiFfiBuffer)
+        val uniffiCallStatus = UniffiFfiSerializerUniffiRustCallStatus.read(uniffiReturnCursor)
+        if (!uniffiCallStatus.isSuccess()) {
+            {%- if let Some(throws_ty) = func.throws_type() %}
+            {%- if ci.is_external(throws_ty) %}
+            uniffiHandleCallError({{ throws_ty|type_name(ci) }}ExternalErrorHandler, uniffiCallStatus)
+            {%- else %}
+            uniffiHandleCallError({{ throws_ty|type_name(ci) }}, uniffiCallStatus)
+            {%- endif %}
+            {%- else %}
+            uniffiHandleCallError(UniffiNullRustCallStatusErrorHandler, uniffiCallStatus)
+            {%- endif %}
+        }
+        {%- if let Some(return_ty) = func.return_type() %}
+        {{ return_ty|ffi_serializer_name(ci) }}.read(uniffiReturnCursor)
+        {%- endif %}
+    }
 {%- endmacro -%}
 
 {%- macro func_decl(func_decl, callable, indent) %}
@@ -52,7 +78,7 @@
     {{ func_decl }} suspend fun {{ callable.name()|fn_name }}(
         {%- call arg_list(callable, callable.self_type().is_none()) %}{% endcall -%}
     ){% match callable.return_type() %}{% when Some(return_type) %} : {{ return_type|type_name(ci) }}{% when None %}{%- endmatch %} {
-        return {% call call_async(callable) %}{% endcall %}
+        {% call call_async(callable) %}{% endcall %}
     }
     {%- else -%}
     {{ func_decl }} fun {{ callable.name()|fn_name }}(
@@ -69,47 +95,80 @@
 {% endmacro %}
 
 {%- macro call_async(callable) -%}
-    uniffiRustCallAsync(
+    {%- match callable.self_type() %}
+    {%- when Some(Type::Object { .. }) %}
+    val uniffiRustFuture = preventHandleFree {
+        {%- call to_raw_ffi_call_async(callable) %}{% endcall %}
+    }
+    {% else %}
+    val uniffiRustFuture = {%- call to_raw_ffi_call_async(callable) %}{% endcall %}
+    {% endmatch %}
 
-{%- match callable.self_type() %}
-{%- when Some(Type::Object { .. }) %}
-        callWithHandle { uniffiHandle ->
-            UniffiLib.{{ callable.ffi_func().name() }}(
-                uniffiHandle,
-                {% call arg_list_lowered(callable) %}{% endcall %}
-            )
-        },
-{%- when Some(t) %}
-        UniffiLib.{{ callable.ffi_func().name() }}(
-            {{- t|lower_fn }}(this),
-            {% call arg_list_lowered(callable) %}{% endcall %}
-        ),
-{%- else %}
-        UniffiLib.{{ callable.ffi_func().name() }}({% call arg_list_lowered(callable) %}{% endcall %}),
-{%- endmatch %}
-        {{ callable|async_poll(ci) }},
-        {{ callable|async_complete(ci) }},
-        {{ callable|async_free(ci) }},
-        // lift function
-        {%- match callable.return_type() %}
-        {%- when Some(return_type) %}
-        { {{ return_type|lift_fn }}(it) },
-        {%- when None %}
-        { },
-        {% endmatch %}
-        // Error FFI converter
-        {%- match callable.throws_type() %}
-        {%- when Some(e) %}
-        {%- if ci.is_external(e) %}
-        {{ e|type_name(ci) }}ExternalErrorHandler,
-        {%- else %}
-        {{ e|type_name(ci) }}.ErrorHandler,
+    val uniffiReturnBufSize = UniffiFfiSerializerUniffiRustCallStatus.size()
+        {%- if let Some(return_ty) = callable.return_type() %} + {{ return_ty|ffi_serializer_name(ci) }}.size(){% endif %}
+
+    return uniffiDriveRustFutureToCompletion(uniffiRustFuture, uniffiReturnBufSize) { uniffiFfiBuffer ->
+        val uniffiCallStatus = UniffiFfiSerializerUniffiRustCallStatus.read(uniffiFfiBuffer)
+
+        if (!uniffiCallStatus.isSuccess()) {
+            {%- if let Some(throws_ty) = callable.throws_type() %}
+            {%- if ci.is_external(throws_ty) %}
+            uniffiHandleCallError({{ throws_ty|type_name(ci) }}ExternalErrorHandler, uniffiCallStatus)
+            {%- else %}
+            uniffiHandleCallError({{ throws_ty|type_name(ci) }}, uniffiCallStatus)
+            {%- endif %}
+            {%- else %}
+            uniffiHandleCallError(UniffiNullRustCallStatusErrorHandler, uniffiCallStatus)
+            {%- endif %}
+        }
+        {%- if let Some(return_ty) = callable.return_type() %}
+        {{ return_ty|lift_fn }}(
+            {{ return_ty|ffi_serializer_name(ci) }}.read(uniffiFfiBuffer)
+        )
         {%- endif %}
-        {%- when None %}
-        UniffiNullRustCallStatusErrorHandler,
-        {%- endmatch %}
-    )
+    }
 {%- endmacro %}
+
+{%- macro to_raw_ffi_call_async(func) -%}
+    uniffiRun {
+        {%- let args = func.full_arguments() %}
+        {%- if !args.is_empty() %}
+        val uniffiFfiBuffer = Memory(
+            max(
+                // Size needed for the arguments
+                {%- for arg in args.iter() %}
+                {{ arg|ffi_serializer_name_for_arg(ci) }}.size(){% if !loop.last %} + {% endif %}
+                {%- endfor -%}
+                ,
+                // Size needed for the return value
+                {% if let Some(return_ty) = func.return_type() %}{{ return_ty|ffi_serializer_name(ci) }}.size() + {% endif -%}
+                UniffiFfiSerializerUniffiRustCallStatus.size()
+            )
+        )
+        {%- else %}
+        val uniffiFfiBuffer = Memory(
+            // Size needed for the return value
+            {% if let Some(return_ty) = func.return_type() %}{{ return_ty|ffi_serializer_name(ci) }}.size() + {% endif -%}
+            UniffiFfiSerializerUniffiRustCallStatus.size()
+        )
+        {%- endif %}
+
+        {%- if !args.is_empty() %}
+        val uniffiArgsCursor = UniffiBufferCursor(uniffiFfiBuffer)
+        {%- for arg in args.iter() %}
+        {{ arg|ffi_serializer_name_for_arg(ci) }}.write(uniffiArgsCursor, {{ arg|lower_fn_for_arg }}({{ arg|arg_name }}));
+        {%- endfor %}
+        {%- endif %}
+
+        UniffiLib.{{ func.ffi_func().pointer_ffi_name() }}(uniffiFfiBuffer)
+
+        // Async functions always return a future handle, regardless of the return value of the
+        // actual function
+        val uniffiReturnCursor = UniffiBufferCursor(uniffiFfiBuffer)
+        UniffiFfiSerializerHandle.read(uniffiReturnCursor)
+    }
+{%- endmacro -%}
+
 
 {%- macro arg_list_lowered(func) %}
     {%- for arg in func.arguments() %}
@@ -135,18 +194,6 @@
 {%-     if !loop.last %}, {% endif -%}
 {%- endfor %}
 {%- endmacro %}
-
-{#-
-// Arglist as used in the UniffiLib function declarations.
-// Note unfiltered name but ffi_type_name filters.
--#}
-{%- macro arg_list_ffi_decl(func) %}
-    {%- for arg in func.arguments() %}
-        {{- arg.name()|var_name }}: {{ arg.type_().borrow()|ffi_type_name_by_value(ci) -}},
-    {%- endfor %}
-    {#- A plain pointer rather than a `UniffiRustCallStatus` Structure, see `UniffiRustCallStatusBuffer` #}
-    {%- if func.has_rust_call_status_arg() %}uniffi_out_err: Pointer, {% endif %}
-{%- endmacro -%}
 
 {% macro field_name(field, field_num) %}
 {%- if field.name().is_empty() -%}
