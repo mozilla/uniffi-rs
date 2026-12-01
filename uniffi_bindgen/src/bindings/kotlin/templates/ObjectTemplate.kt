@@ -233,6 +233,19 @@ open class {{ impl_class_name }}: Disposable, AutoCloseable, {{ interface_name }
         val argCursor = UniffiBufferCursor(ffiBuffer)
         UniffiFfiSerializerHandle.write(argCursor, handle)
         UniffiLib.{{ obj.ffi_object_clone().pointer_ffi_name() }}(ffiBuffer)
+
+        {%- if !config.java_8_compatible %}
+        // Use a reachability fence to ensure this object isn't finalized while `handle` is
+        // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+        // finalize this object and free the handle before Rust can clone it.
+        java.lang.ref.Reference.reachabilityFence(this)
+        {%- else %}
+        // We want to ensure this object isn't finalized while `handle` is "in-flight" to the Rust side of things. 
+        // However, the `java_8_compatible` flag is set, so we can't use `reachabilityFence`.
+        // Mutate a volatile variable instead, which achieves the same thing at the cost of some performance
+        reachabilityFenceWorkaround = !reachabilityFenceWorkaround
+        {%- endif %}
+
         val returnCursor = UniffiBufferCursor(ffiBuffer)
         return UniffiFfiSerializerHandle.read(returnCursor)
     }
