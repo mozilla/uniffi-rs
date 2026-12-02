@@ -79,7 +79,9 @@ use super::{
     FutureLowerReturn, RustFutureCallback, RustFutureContinuationBoundCallback, RustFuturePoll,
     Scheduler, UniffiCompatibleFuture,
 };
-use crate::{try_rust_call, FfiDefault, LiftArgsError, RustCallResult, RustCallStatus};
+use crate::{
+    drop_catching_panic, try_rust_call, FfiDefault, LiftArgsError, RustCallResult, RustCallStatus,
+};
 use std::{
     future, panic,
     pin::{pin, Pin},
@@ -198,18 +200,6 @@ impl<FfiType> WrappedFuture<FfiType> {
         let future = self.future.take();
         drop_catching_panic(move || drop(future));
         self.result = None;
-    }
-}
-
-/// Run `drop_fn`, ignoring any panic from a `Drop` impl
-///
-/// The panic hook has already reported the panic and there's nothing else we can do with it here.
-/// Dropping the panic payload can panic too, in which case we leak it.
-fn drop_catching_panic(drop_fn: impl FnOnce()) {
-    if let Err(payload) = panic::catch_unwind(panic::AssertUnwindSafe(drop_fn)) {
-        if let Err(payload) = panic::catch_unwind(panic::AssertUnwindSafe(move || drop(payload))) {
-            std::mem::forget(payload);
-        }
     }
 }
 
