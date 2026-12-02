@@ -266,3 +266,125 @@ fn test_wake_during_poll() {
         "All done"
     );
 }
+
+// Futures with a `Drop` impl that panics.
+//
+// These test that the panic doesn't unwind out of `RustFuture` methods.  Those are called from
+// `extern "C"` functions, so in practice that would abort the process.
+struct PanicOnDrop;
+
+impl Drop for PanicOnDrop {
+    fn drop(&mut self) {
+        panic!("PanicOnDrop");
+    }
+}
+
+// Never completes, panics when dropped
+fn pending_future_with_panicking_drop() -> Arc<RustFuture<RustBuffer>> {
+    let future = async {
+        let _guard = PanicOnDrop;
+        std::future::pending::<()>().await;
+        Ok::<Result<String, TestError>, LiftArgsError>(Ok("unreachable".into()))
+    };
+    Arc::new(RustFuture::new(Box::pin(future), crate::UniFfiTag))
+}
+
+// Ready immediately, panics when dropped
+struct ReadyWithPanickingDrop(PanicOnDrop);
+
+impl Future for ReadyWithPanickingDrop {
+    type Output = Result<Result<String, TestError>, LiftArgsError>;
+
+    fn poll(self: Pin<&mut Self>, _context: &mut Context<'_>) -> Poll<Self::Output> {
+        Poll::Ready(Ok(Ok("All done".into())))
+    }
+}
+
+#[test]
+fn test_cancel_with_panicking_drop() {
+    let rust_future = pending_future_with_panicking_drop();
+    let continuation_result = poll(&rust_future);
+    assert_eq!(continuation_result.get(), None);
+
+    rust_future.cancel();
+    assert_eq!(continuation_result.get(), Some(&RustFuturePoll::Ready));
+
+    // `complete()` drops the future
+    let (_, call_status) =
+        panic::catch_unwind(panic::AssertUnwindSafe(|| complete(rust_future.clone())))
+            .expect("panic escaped from complete()");
+    assert_eq!(call_status.code, RustCallStatusCode::Cancelled);
+}
+
+#[test]
+fn test_free_with_panicking_drop() {
+    let rust_future = pending_future_with_panicking_drop();
+    assert_eq!(poll(&rust_future).get(), None);
+
+    panic::catch_unwind(panic::AssertUnwindSafe(|| rust_future.free()))
+        .expect("panic escaped from free()");
+}
+
+#[test]
+fn test_ready_with_panicking_drop() {
+    let rust_future = Arc::new(RustFuture::<_, RustFutureContinuationBoundCallback>::new(
+        ReadyWithPanickingDrop(PanicOnDrop),
+        crate::UniFfiTag,
+    ));
+
+    // The future is dropped as soon as it's ready, which panics.  That should be reported like a
+    // panic while polling.
+    let continuation_result = panic::catch_unwind(panic::AssertUnwindSafe(|| poll(&rust_future)))
+        .expect("panic escaped from poll()");
+    assert_eq!(continuation_result.get(), Some(&RustFuturePoll::Ready));
+    let (_, call_status) = complete(rust_future);
+    assert_eq!(call_status.code, RustCallStatusCode::UnexpectedError);
+}
+
+// Panics while polling, then panics when dropped
+struct PanicOnPoll(PanicOnDrop);
+
+impl Future for PanicOnPoll {
+    type Output = Result<Result<String, TestError>, LiftArgsError>;
+
+    fn poll(self: Pin<&mut Self>, _context: &mut Context<'_>) -> Poll<Self::Output> {
+        panic!("PanicOnPoll");
+    }
+}
+
+#[test]
+fn test_poll_panic_with_panicking_drop() {
+    let rust_future = Arc::new(RustFuture::<_, RustFutureContinuationBoundCallback>::new(
+        PanicOnPoll(PanicOnDrop),
+        crate::UniFfiTag,
+    ));
+
+    let continuation_result = panic::catch_unwind(panic::AssertUnwindSafe(|| poll(&rust_future)))
+        .expect("panic escaped from poll()");
+    assert_eq!(continuation_result.get(), Some(&RustFuturePoll::Ready));
+    let (_, call_status) = complete(rust_future);
+    assert_eq!(call_status.code, RustCallStatusCode::UnexpectedError);
+}
+
+// Panics when dropped, with a payload that also panics when dropped
+struct PanicWithPanickingPayload;
+
+impl Drop for PanicWithPanickingPayload {
+    fn drop(&mut self) {
+        panic::panic_any(PanicOnDrop);
+    }
+}
+
+#[test]
+fn test_free_with_panicking_payload() {
+    let future = async {
+        let _guard = PanicWithPanickingPayload;
+        std::future::pending::<()>().await;
+        Ok::<Result<String, TestError>, LiftArgsError>(Ok("unreachable".into()))
+    };
+    let rust_future = Arc::new(RustFuture::new(Box::pin(future), crate::UniFfiTag));
+    assert_eq!(poll(&rust_future).get(), None);
+
+    panic::catch_unwind(panic::AssertUnwindSafe(|| rust_future.free()))
+        .expect("panic escaped from free()");
+}
