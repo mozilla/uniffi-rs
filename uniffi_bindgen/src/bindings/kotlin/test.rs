@@ -90,14 +90,13 @@ fn build_jar(
         bail!("No kotlin sources found in {out_dir}")
     }
 
-    let installation = find_kotlinc_installation()?;
-    // kotlin-serialization-compiler-plugin.jar (no x after kotlin!) was not present until Kotlin 1.9.
-    let kotlinx_serialization_plugin =
-        installation.join("lib/kotlinx-serialization-compiler-plugin.jar");
-
     let mut command = kotlinc_command(options);
+    // Only needed by the bindings tests that use `generate_serializable_annotation`, so the other
+    // tests still run without the plugin.
+    if let Some(plugin) = find_kotlinx_serialization_plugin() {
+        command.arg(format!("-Xplugin={plugin}"));
+    }
     command
-        .arg(format!("-Xplugin={kotlinx_serialization_plugin}"))
         // Our generated bindings should not produce any warnings; fail tests if they do.
         .arg("-Werror")
         .arg("-d")
@@ -125,6 +124,15 @@ fn kotlinc_command(options: &RunScriptOptions) -> Command {
     command
 }
 
+/// Find the KotlinX Serialization compiler plugin that comes with `kotlinc`.
+fn find_kotlinx_serialization_plugin() -> Option<Utf8PathBuf> {
+    // kotlin-serialization-compiler-plugin.jar (no x after kotlin!) was not present until Kotlin 1.9.
+    let plugin = find_kotlinc_installation()
+        .ok()?
+        .join("lib/kotlinx-serialization-compiler-plugin.jar");
+    plugin.try_exists().is_ok_and(|e| e).then_some(plugin)
+}
+
 fn find_kotlinc_installation() -> Result<Utf8PathBuf> {
     let Some(path_var) = env::var_os("PATH") else {
         bail!("Environment variable PATH not present")
@@ -144,12 +152,12 @@ fn find_kotlinc_installation() -> Result<Utf8PathBuf> {
                 .then_some((path, compiler_path))
         })
         .flat_map(|(path, compiler_path)| {
-            // Scan <path> and the parent of the symbolic link target of <path>/kotlinc,
+            // Scan the parent of the symbolic link target of <path>/kotlinc first, then <path>,
             let link_resolved_path = compiler_path
                 .canonicalize()
                 .ok()
                 .and_then(|p| p.parent().map(ToOwned::to_owned));
-            std::iter::once(path).chain(link_resolved_path)
+            link_resolved_path.into_iter().chain(std::iter::once(path))
         })
         .filter(|path| {
             // Make sure <path> is <installation>/bin,

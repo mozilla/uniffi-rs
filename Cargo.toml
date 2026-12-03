@@ -41,7 +41,7 @@ members = [
   "bindgen-tests/swift",
   "bindgen-tests/swift/keywords",
   "bindgen-tests/swift/callbacks-omit-labels",
-  "bindgen-tests/swift/codable",
+  "bindgen-tests/serialization",
   "bindgen-tests/swift/dictionary-nesting",
   "bindgen-tests/swift/mock-objects",
   "bindgen-tests/swift/omit-labels",

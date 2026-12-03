@@ -1,5 +1,5 @@
 {%- let rec = ci.get_record_definition(name).unwrap() %}
-{%- let should_generate_serializable = config.generate_serializable_types && rec|serializable_record(ci) %}
+{%- let should_generate_serializable = config.generate_serializable_annotation && rec|is_serializable(ci, config) %}
 
 {%- if rec.has_fields() %}
 {%- call kt::docstring(rec, 0) %}{% endcall %}

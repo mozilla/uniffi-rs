@@ -5,7 +5,7 @@
 // and `sealed class` for the general case.
 #}
 
-{%- let should_generate_serializable = config.generate_serializable_types && e|serializable_enum(ci) %}
+{%- let should_generate_serializable = config.generate_serializable_annotation && e|is_serializable(ci, config) %}
 {%- if e.is_flat() %}
 
 {%- call kt::docstring(e, 0) %}{% endcall %}
@@ -83,9 +83,8 @@ sealed class {{ type_name }}{% if contains_object_references %}: Disposable {% e
 {% if contains_object_references %}, {% else %} : {% endif %}Comparable<{{ type_name }}>
 {%- endif %} {
     {% for variant in e.variants() -%}
-    {%- let should_generate_variant_serializable = config.generate_serializable_types && variant|serializable_enum_variant(ci) -%}
     {%- call kt::docstring(variant, 4) %}{% endcall %}
-    {%- if should_generate_variant_serializable %}
+    {%- if should_generate_serializable %}
     @kotlinx.serialization.Serializable
     {%- endif %}
     {% if !variant.has_fields() -%}
