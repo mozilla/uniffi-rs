@@ -2,6 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
 #[derive(uniffi::Error, Debug)]
 pub enum SimpleError {
     InvalidInput,
@@ -53,6 +57,50 @@ pub struct MultiLayerRecord {
     simple_enum: SimpleEnum,
     repr_u8: ReprU8,
     simple_record: SimpleRecord,
+}
+
+// Used to test serialization with recursive types.
+#[derive(uniffi::Enum)]
+pub enum Tree {
+    Node { left: Box<Tree>, right: Box<Tree> },
+    Leaf(i32),
+}
+
+#[derive(uniffi::Record)]
+pub struct RecordWithSet {
+    set: HashSet<String>,
+}
+
+// The types below usually can't be serialized.
+
+#[derive(uniffi::Object)]
+pub struct Thing;
+
+// One variant holds an object, so the whole enum isn't annotated.
+#[derive(uniffi::Enum)]
+pub enum Mixed {
+    Plain(i32),
+    Holds(Arc<Thing>),
+}
+
+// `java.time.Instant` and `java.time.Duration` in Kotlin.
+#[derive(uniffi::Record)]
+pub struct RecordWithTime {
+    at: SystemTime,
+    after: Duration,
+}
+
+// Mapped to `java.util.UUID` in `uniffi.toml`.
+pub struct Guid(String);
+
+uniffi::custom_type!(Guid, String, {
+    lower: |guid| guid.0,
+    try_lift: |s| Ok(Guid(s)),
+});
+
+#[derive(uniffi::Record)]
+pub struct RecordWithGuid {
+    id: Guid,
 }
 
 uniffi::include_scaffolding!("codable_test");

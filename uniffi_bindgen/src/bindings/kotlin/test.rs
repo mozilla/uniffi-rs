@@ -9,6 +9,7 @@ use crate::{
 };
 use camino::{Utf8Path, Utf8PathBuf};
 use std::env;
+use std::fs;
 use std::process::Command;
 use uniffi_testing::UniFFITestHelper;
 
@@ -90,14 +91,14 @@ fn build_jar(
         bail!("No kotlin sources found in {out_dir}")
     }
 
-    let installation = find_kotlinc_installation()?;
-    // kotlin-serialization-compiler-plugin.jar (no x after kotlin!) was not present until Kotlin 1.9.
-    let kotlinx_serialization_plugin =
-        installation.join("lib/kotlinx-serialization-compiler-plugin.jar");
-
     let mut command = kotlinc_command(options);
+    // Bindings generated with `generate_serializable_annotation` need the KotlinX Serialization
+    // compiler plugin.  Only look for it then, so the other tests don't depend on it.
+    if uses_kotlinx_serialization(&sources)? {
+        let plugin = find_kotlinx_serialization_plugin()?;
+        command.arg(format!("-Xplugin={plugin}"));
+    }
     command
-        .arg(format!("-Xplugin={kotlinx_serialization_plugin}"))
         // Our generated bindings should not produce any warnings; fail tests if they do.
         .arg("-Werror")
         .arg("-d")
@@ -125,6 +126,32 @@ fn kotlinc_command(options: &RunScriptOptions) -> Command {
     command
 }
 
+fn uses_kotlinx_serialization(sources: &[String]) -> Result<bool> {
+    for source in sources {
+        let code =
+            fs::read_to_string(source).with_context(|| format!("Failed to read {source}"))?;
+        if code.contains("@kotlinx.serialization.Serializable") {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Find the KotlinX Serialization compiler plugin that ships with `kotlinc`, in its `lib/`
+/// directory.  That's how the Kotlin docs say to use compiler plugins with the command-line
+/// compiler, and it makes sure the plugin matches the compiler's version.
+fn find_kotlinx_serialization_plugin() -> Result<Utf8PathBuf> {
+    let installation = find_kotlinc_installation()
+        .context("Couldn't find the KotlinX Serialization compiler plugin")?;
+    let plugin = installation.join("lib/kotlinx-serialization-compiler-plugin.jar");
+    if !plugin.try_exists().is_ok_and(|e| e) {
+        bail!("Couldn't find the KotlinX Serialization compiler plugin: {plugin} doesn't exist")
+    }
+    Ok(plugin)
+}
+
+/// Find the directory `kotlinc` is installed in, the same way the `kotlinc` script finds it: follow
+/// the symbolic link to the real script, then go up from its `bin/` directory.
 fn find_kotlinc_installation() -> Result<Utf8PathBuf> {
     let Some(path_var) = env::var_os("PATH") else {
         bail!("Environment variable PATH not present")
@@ -144,12 +171,12 @@ fn find_kotlinc_installation() -> Result<Utf8PathBuf> {
                 .then_some((path, compiler_path))
         })
         .flat_map(|(path, compiler_path)| {
-            // Scan <path> and the parent of the symbolic link target of <path>/kotlinc,
+            // Scan the parent of the symbolic link target of <path>/kotlinc first, then <path>,
             let link_resolved_path = compiler_path
                 .canonicalize()
                 .ok()
                 .and_then(|p| p.parent().map(ToOwned::to_owned));
-            std::iter::once(path).chain(link_resolved_path)
+            link_resolved_path.into_iter().chain(std::iter::once(path))
         })
         .filter(|path| {
             // Make sure <path> is <installation>/bin,

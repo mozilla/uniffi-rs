@@ -51,8 +51,9 @@ test suite you will need:
   * `ktlint`, the [Kotlin linter used to format the generated bindings](https://ktlint.github.io/).
   * Several JARs downloaded and their path added to your `$CLASSPATH` environment variable:
     * [Java Native Access](https://github.com/java-native-access/jna#download)
-    * [KotlinX Serialization Core runtime](https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.6.3/kotlinx-serialization-core-jvm-1.6.3.jar)
-    * [KotlinX Serialization JSON runtime](https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.6.3/kotlinx-serialization-json-jvm-1.6.3.jar)
+    * Only for the test of the `generate_serializable_annotation` option, which generates serializable types:
+      * [KotlinX Serialization Core runtime](https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.6.3/kotlinx-serialization-core-jvm-1.6.3.jar)
+      * [KotlinX Serialization JSON runtime](https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.6.3/kotlinx-serialization-json-jvm-1.6.3.jar)
 * Swift:
   * `swift` and `swiftc`, the [Swift command-line tools](https://swift.org/download/).
   * The Swift `Foundation` package.

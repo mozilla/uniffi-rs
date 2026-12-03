@@ -92,7 +92,7 @@ pub struct Config {
     #[serde(default)]
     pub(super) exclude: Vec<String>,
     #[serde(default)]
-    generate_serializable_types: bool,
+    generate_serializable_annotation: bool,
 }
 
 impl Config {
@@ -1067,103 +1067,101 @@ mod filters {
         Ok(textwrap::indent(&wrapped, &" ".repeat(spaces)))
     }
 
-    fn is_serializable_type(ty: &Type, ci: &ComponentInterface) -> Result<bool, askama::Error> {
+    /// Can `ty` be marked `@Serializable`?
+    ///
+    /// `seen` holds the records and enums we've already looked at, so that recursive types don't
+    /// recurse forever.  A type that refers back to itself is still serializable, so we treat
+    /// those references as serializable and let the type's other fields decide.  Any type that
+    /// isn't serializable stops the whole check, so a type in `seen` is never one that failed.
+    fn is_serializable_type(
+        ty: &Type,
+        ci: &ComponentInterface,
+        config: &Config,
+        seen: &mut HashSet<String>,
+    ) -> Result<bool, askama::Error> {
+        // We don't handle external types yet.
+        if ci.is_external(ty) {
+            return Ok(false);
+        }
         Ok(match ty {
+            Type::UInt8
+            | Type::Int8
+            | Type::UInt16
+            | Type::Int16
+            | Type::UInt32
+            | Type::Int32
+            | Type::UInt64
+            | Type::Int64
+            | Type::Float32
+            | Type::Float64
+            | Type::Boolean
+            | Type::String
+            | Type::Bytes => true,
+            // These are `java.time.Instant` and `java.time.Duration`, which KotlinX Serialization
+            // has no serializer for.
+            Type::Timestamp | Type::Duration => false,
             Type::Object { .. } | Type::CallbackInterface { .. } => false,
-            Type::Record { name, .. } => is_serializable_record(
-                ci.get_record_definition(name)
-                    .ok_or_else(|| to_askama_error(&format!("could not find record '{name}'")))?,
-                ci,
-            )?,
-            Type::Enum { name, .. } => is_serializable_enum(
-                ci.get_enum_definition(name)
-                    .ok_or_else(|| to_askama_error(&format!("could not find enum '{name}'")))?,
-                ci,
-            )?,
-            Type::Optional { inner_type } | Type::Sequence { inner_type } => {
-                is_serializable_type(inner_type, ci)?
+            Type::Record { name, .. } => {
+                if !seen.insert(name.clone()) {
+                    return Ok(true);
+                }
+                let record = ci
+                    .get_record_definition(name)
+                    .ok_or_else(|| to_askama_error(&format!("could not find record '{name}'")))?;
+                for field in record.fields() {
+                    if !is_serializable_type(&field.as_type(), ci, config, seen)? {
+                        return Ok(false);
+                    }
+                }
+                true
             }
+            Type::Enum { name, .. } => {
+                if ci.is_name_used_as_error(name) {
+                    return Ok(false);
+                }
+                if !seen.insert(name.clone()) {
+                    return Ok(true);
+                }
+                let e = ci
+                    .get_enum_definition(name)
+                    .ok_or_else(|| to_askama_error(&format!("could not find enum '{name}'")))?;
+                // Only if every variant is serializable, so that serializing one never fails at
+                // runtime.
+                for field in e.variants().iter().flat_map(|v| v.fields()) {
+                    if !is_serializable_type(&field.as_type(), ci, config, seen)? {
+                        return Ok(false);
+                    }
+                }
+                true
+            }
+            Type::Optional { inner_type }
+            | Type::Sequence { inner_type }
+            | Type::Set { inner_type }
+            | Type::Box { inner_type } => is_serializable_type(inner_type, ci, config, seen)?,
             Type::Map {
                 key_type,
                 value_type,
-            } => is_serializable_type(key_type, ci)? && is_serializable_type(value_type, ci)?,
-            // Assume a custom type using a serializable type is also serializable.
-            Type::Custom { builtin, .. } => is_serializable_type(builtin, ci)?,
-            _ => true,
+            } => {
+                is_serializable_type(key_type, ci, config, seen)?
+                    && is_serializable_type(value_type, ci, config, seen)?
+            }
+            // With a `custom_types` entry, the Kotlin type is whatever the config maps it to, which
+            // we can't check.  Without one, it's an alias for the builtin type.
+            Type::Custom { name, builtin, .. } => {
+                !config.custom_types.contains_key(name)
+                    && is_serializable_type(builtin, ci, config, seen)?
+            }
         })
     }
 
-    fn is_serializable_record(
-        record: &Record,
-        ci: &ComponentInterface,
-    ) -> Result<bool, askama::Error> {
-        for field in record.fields() {
-            if !is_serializable_type(&field.as_type(), ci)? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-
-    fn is_serializable_enum(e: &Enum, ci: &ComponentInterface) -> Result<bool, askama::Error> {
-        if ci.is_name_used_as_error(e.name()) {
-            return Ok(false);
-        }
-
-        if e.is_flat() {
-            let Some(variant_discr_type) = e.variant_discr_type() else {
-                return Ok(true);
-            };
-            return is_serializable_type(variant_discr_type, ci);
-        }
-
-        // Unlike records or enum variants, if any of the variants are serializable, the
-        // enum can be marked as serializable.
-        for variant in e.variants() {
-            if is_serializable_enum_variant(variant, ci)? {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
-
-    fn is_serializable_enum_variant(
-        variant: &Variant,
-        ci: &ComponentInterface,
-    ) -> Result<bool, askama::Error> {
-        for field in variant.fields() {
-            if !is_serializable_type(&field.as_type(), ci)? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-
     #[askama::filter_fn]
-    pub(super) fn serializable_record(
-        record: &Record,
+    pub(super) fn is_serializable(
+        type_: &impl AsType,
         _: &dyn askama::Values,
         ci: &ComponentInterface,
+        config: &Config,
     ) -> Result<bool, askama::Error> {
-        is_serializable_record(record, ci)
-    }
-
-    #[askama::filter_fn]
-    pub(super) fn serializable_enum(
-        e: &Enum,
-        _: &dyn askama::Values,
-        ci: &ComponentInterface,
-    ) -> Result<bool, askama::Error> {
-        is_serializable_enum(e, ci)
-    }
-
-    #[askama::filter_fn]
-    pub(super) fn serializable_enum_variant(
-        variant: &Variant,
-        _: &dyn askama::Values,
-        ci: &ComponentInterface,
-    ) -> Result<bool, askama::Error> {
-        is_serializable_enum_variant(variant, ci)
+        is_serializable_type(&type_.as_type(), ci, config, &mut HashSet::new())
     }
 }
 
