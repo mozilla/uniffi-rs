@@ -59,6 +59,7 @@ class TestEnums(unittest.TestCase):
             LargeEnum.A(a=large_rec.a, b=large_rec.b, c=large_rec.c),
             LargeEnum.B(large_rec),
             LargeEnum.C(),
+            LargeEnum.D(a=large_rec, b=large_rec, c=large_rec, d=large_rec, e=large_rec, f=large_rec),
         ]
         for large_enum in large_enums:
             self.assertEqual(roundtrip_large_enum(large_enum), large_enum)

@@ -105,7 +105,7 @@ pub fn map_callable(
     };
 
     let mut allocator = ArgAllocator::default();
-    let receiver = match &kind {
+    let mut receiver = match &kind {
         CallableKind::Method {
             self_type,
             takes_self_by_arc,
@@ -152,32 +152,61 @@ pub fn map_callable(
         _ => None,
     };
 
-    let arguments = map_arguments(input.arguments, &mut allocator, context)?;
+    let mut arguments = map_arguments(input.arguments, &mut allocator, context)?;
 
-    let mut parameter_slots = ffi_types::jvm_parameter_slots(
-        receiver
-            .iter()
-            .chain(&arguments)
-            .flat_map(|a| a.ffi_args())
-            .map(|ffi_arg| &ffi_arg.ty),
-    );
+    // Parameters that the generated functions add to the arguments
+    let mut extra_parameter_slots = 0;
     if matches!(kind, CallableKind::VTableMethod { .. }) {
-        // Async callback methods input a oneshot handle.
-        // Sync callback methods input a return pointer, unless they return a primitive value or
-        // nothing and can't throw.
-        let has_return_pointer =
-            matches!(return_ffi, ReturnFfi::Deconstruct { .. }) || throws_type.is_some();
-        if input.async_data.is_some() || has_return_pointer {
-            parameter_slots += FfiType::Int64.jvm_parameter_slots();
+        if input.async_data.is_some() {
+            // Async callback methods input a oneshot handle.
+            // They also launch a coroutine that captures the parameters.  Kotlin compiles it to
+            // a class with a constructor that inputs `this`, the parameters and a continuation.
+            extra_parameter_slots += FfiType::Int64.jvm_parameter_slots() + 2;
+        } else if matches!(return_ffi, ReturnFfi::Deconstruct { .. }) || throws_type.is_some() {
+            // Sync callback methods input a return pointer, unless they return a primitive value
+            // or nothing and can't throw.
+            extra_parameter_slots += FfiType::Int64.jvm_parameter_slots();
         }
     }
-    // In the future, we could handle this by passing all arguments in a single FFI buffer, as if
-    // they were the fields of one large record.
-    if parameter_slots > ffi_types::MAX_JVM_PARAMETER_SLOTS {
-        bail!(
-            "{fully_qualified_name_rs} needs {parameter_slots} JVM parameter slots for its arguments, the maximum is {}",
-            ffi_types::MAX_JVM_PARAMETER_SLOTS,
-        );
+
+    let mut args_buffer = None;
+    if argument_slots(&receiver, &arguments) + extra_parameter_slots
+        > ffi_types::MAX_JVM_PARAMETER_SLOTS
+    {
+        // Pass the arguments in a single FFI buffer, as if they were the fields of one large
+        // record.
+        let ffi_arg = FfiArgument {
+            name: "uniffi_args_buffer".into(),
+            ty: FfiType::ByteBuffer,
+        };
+        let mut layout_builder = FfiBufferLayoutBuilder::new();
+        let buffer_receiver = match kind {
+            // Callback methods always input the receiver as a handle
+            CallableKind::VTableMethod { .. } => None,
+            _ => receiver.as_mut(),
+        };
+        for arg in buffer_receiver.into_iter().chain(&mut arguments) {
+            // Arguments with custom lift/lower functions are still passed directly.
+            // These only take a single FFI argument each.
+            if matches!(arg.ffi, ArgumentFfi::Standard { .. }) {
+                arg.ffi = ArgumentFfi::Buffer {
+                    offset: layout_builder.extend(&arg.ty.ty, context)?,
+                };
+            }
+        }
+        let parameter_slots = argument_slots(&receiver, &arguments)
+            + ffi_arg.ty.jvm_parameter_slots()
+            + extra_parameter_slots;
+        if parameter_slots > ffi_types::MAX_JVM_PARAMETER_SLOTS {
+            bail!(
+                "{fully_qualified_name_rs} needs {parameter_slots} JVM parameter slots for its arguments, the maximum is {}",
+                ffi_types::MAX_JVM_PARAMETER_SLOTS,
+            );
+        }
+        args_buffer = Some(ArgsBuffer {
+            ffi_arg,
+            size: layout_builder.size(),
+        });
     }
 
     Ok(Callable {
@@ -189,12 +218,24 @@ pub fn map_callable(
         orig_name: input.orig_name,
         receiver,
         arguments,
+        args_buffer,
         result: CallableResult {
             return_type,
             throws_type,
             return_ffi,
         },
     })
+}
+
+/// Number of JVM parameter slots needed to pass the arguments of a callable
+fn argument_slots(receiver: &Option<Argument>, arguments: &[Argument]) -> usize {
+    ffi_types::jvm_parameter_slots(
+        receiver
+            .iter()
+            .chain(arguments)
+            .flat_map(|a| a.ffi_args())
+            .map(|ffi_arg| &ffi_arg.ty),
+    )
 }
 
 fn map_arguments(
@@ -314,8 +355,14 @@ impl Callable {
         matches!(self.kind, CallableKind::Constructor { primary: true, .. })
     }
 
+    /// FFI arguments, excluding the receiver
+    ///
+    /// The FFI buffer for the arguments comes last, if there is one.
     pub fn ffi_arguments(&self) -> impl Iterator<Item = &FfiArgument> {
-        self.arguments.iter().flat_map(|a| a.ffi_args())
+        self.arguments
+            .iter()
+            .flat_map(|a| a.ffi_args())
+            .chain(self.args_buffer.iter().map(|b| &b.ffi_arg))
     }
 
     pub fn ffi_arguments_including_receiver(&self) -> impl Iterator<Item = &FfiArgument> {
@@ -474,13 +521,22 @@ impl Argument {
     pub fn ffi_args(&self) -> &[FfiArgument] {
         match &self.ffi {
             ArgumentFfi::Custom { ffi_args, .. } | ArgumentFfi::Standard { ffi_args } => ffi_args,
+            ArgumentFfi::Buffer { .. } => &[],
+        }
+    }
+
+    /// Offset of the argument in the FFI buffer for the arguments, if it's passed that way
+    pub fn buffer_offset(&self) -> Option<usize> {
+        match &self.ffi {
+            ArgumentFfi::Buffer { offset } => Some(*offset),
+            _ => None,
         }
     }
 
     pub fn type_kt(&self) -> &str {
         match &self.ffi {
             ArgumentFfi::Custom { type_kt, .. } => type_kt,
-            ArgumentFfi::Standard { .. } => &self.ty.type_kt,
+            ArgumentFfi::Standard { .. } | ArgumentFfi::Buffer { .. } => &self.ty.type_kt,
         }
     }
 
@@ -488,7 +544,7 @@ impl Argument {
     pub fn lower_fn_rs(&self) -> String {
         match &self.ffi {
             ArgumentFfi::Custom { lower_fn_rs, .. } => lower_fn_rs.clone(),
-            ArgumentFfi::Standard { .. } => self.ty.lower_fn_rs(),
+            ArgumentFfi::Standard { .. } | ArgumentFfi::Buffer { .. } => self.ty.lower_fn_rs(),
         }
     }
 
@@ -496,7 +552,7 @@ impl Argument {
     pub fn lift_fn_rs(&self) -> String {
         match &self.ffi {
             ArgumentFfi::Custom { lift_fn_rs, .. } => lift_fn_rs.clone(),
-            ArgumentFfi::Standard { .. } => self.ty.lift_fn_rs(),
+            ArgumentFfi::Standard { .. } | ArgumentFfi::Buffer { .. } => self.ty.lift_fn_rs(),
         }
     }
 
@@ -504,7 +560,7 @@ impl Argument {
     pub fn lift_fn_kt(&self) -> String {
         match &self.ffi {
             ArgumentFfi::Custom { lift_fn_kt, .. } => lift_fn_kt.clone(),
-            ArgumentFfi::Standard { .. } => self.ty.lift_fn_kt(),
+            ArgumentFfi::Standard { .. } | ArgumentFfi::Buffer { .. } => self.ty.lift_fn_kt(),
         }
     }
 
@@ -512,7 +568,7 @@ impl Argument {
     pub fn lower_fn_kt(&self) -> String {
         match &self.ffi {
             ArgumentFfi::Custom { lower_fn_kt, .. } => lower_fn_kt.clone(),
-            ArgumentFfi::Standard { .. } => self.ty.lower_fn_kt(),
+            ArgumentFfi::Standard { .. } | ArgumentFfi::Buffer { .. } => self.ty.lower_fn_kt(),
         }
     }
 

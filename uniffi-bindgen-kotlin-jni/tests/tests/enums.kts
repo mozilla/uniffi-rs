@@ -42,6 +42,7 @@ val largeEnums = listOf(
     LargeEnum.A(a=largeRec.a, b=largeRec.b, c=largeRec.c),
     LargeEnum.B(largeRec),
     LargeEnum.C,
+    LargeEnum.D(a=largeRec, b=largeRec, c=largeRec, d=largeRec, e=largeRec, f=largeRec),
 )
 for (largeEnum in largeEnums) {
     assert(roundtripLargeEnum(largeEnum) == largeEnum)

@@ -38,6 +38,9 @@ pub mod futures;
 #[cfg(feature = "interfaces")]
 pub mod interfaces;
 
+#[cfg(feature = "large_args")]
+pub mod large_args;
+
 #[cfg(feature = "methods")]
 pub mod methods;
 

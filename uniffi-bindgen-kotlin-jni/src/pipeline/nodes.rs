@@ -263,6 +263,8 @@ pub struct Callable {
     pub fully_qualified_name_rs: String,
     pub receiver: Option<Argument>,
     pub arguments: Vec<Argument>,
+    /// Set if there are too many arguments to pass them all as JNI arguments
+    pub args_buffer: Option<ArgsBuffer>,
     pub result: CallableResult,
 }
 
@@ -335,6 +337,17 @@ pub enum ArgumentFfi {
         lift_fn_kt: String,
         lower_fn_kt: String,
     },
+    /// Pack the argument in the FFI buffer for the callable arguments, see [ArgsBuffer]
+    Buffer { offset: usize },
+}
+
+/// FFI buffer that's used to pass the arguments of a callable
+///
+/// The arguments are packed like the fields of a record.
+#[derive(Debug, Clone, Node)]
+pub struct ArgsBuffer {
+    pub ffi_arg: FfiArgument,
+    pub size: usize,
 }
 
 #[derive(Debug, Clone, Node, MapNode)]

@@ -48,6 +48,7 @@ let largeEnums = [
     LargeEnum.a(a: largeRec.a, b: largeRec.b, c: largeRec.c),
     LargeEnum.b(largeRec),
     LargeEnum.c,
+    LargeEnum.d(a: largeRec, b: largeRec, c: largeRec, d: largeRec, e: largeRec, f: largeRec),
 ]
 for largeEnum in largeEnums {
     assert(roundtripLargeEnum(en: largeEnum) == largeEnum)
