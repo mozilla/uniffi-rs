@@ -2375,6 +2375,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "uniffi-fixture-swift-separate-modules"
+version = "0.22.0"
+dependencies = [
+ "uniffi",
+ "uniffi-fixture-swift-separate-modules-source",
+]
+
+[[package]]
+name = "uniffi-fixture-swift-separate-modules-source"
+version = "0.22.0"
+dependencies = [
+ "thiserror",
+ "uniffi",
+]
+
+[[package]]
 name = "uniffi-fixture-time"
 version = "0.22.0"
 dependencies = [

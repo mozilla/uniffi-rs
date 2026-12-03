@@ -266,4 +266,26 @@ fn apply_renames(components: &mut Vec<Component<Config>>) {
             rename(&mut c.ci, &module_renames);
         }
     }
+    update_external_modules(components);
+}
+
+// In library mode we know every crate's configured `module_name`: record them in each component's
+// `external_modules`, so that `generate_module_imports` imports the right module for an external
+// type.  An entry the user wrote in `external_modules` is kept.
+fn update_external_modules(components: &mut [Component<Config>]) {
+    let modules = HashMap::<String, String>::from_iter(
+        components
+            .iter()
+            .map(|c| (c.ci.crate_name().to_string(), c.config.module_name())),
+    );
+    for c in components {
+        for (ext_crate, ext_module) in &modules {
+            if ext_crate != c.ci.crate_name() && !c.config.external_modules.contains_key(ext_crate)
+            {
+                c.config
+                    .external_modules
+                    .insert(ext_crate.to_string(), ext_module.clone());
+            }
+        }
+    }
 }

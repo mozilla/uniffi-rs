@@ -3,12 +3,16 @@ License, v. 2.0. If a copy of the MPL was not distributed with this
 * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 use crate::{
-    bindings::{swift::generate, BindgenLoader, GenerateOptions, RunScriptOptions, TargetLanguage},
-    BindgenPaths, GlobalConfig,
+    bindings::{
+        swift::{gen_swift::external_crate_names, generate, Config},
+        BindgenLoader, GenerateOptions, RunScriptOptions, TargetLanguage,
+    },
+    BindgenPaths, Component, GlobalConfig,
 };
 
 use anyhow::{bail, Context, Result};
 use camino::{Utf8Path, Utf8PathBuf};
+use std::collections::BTreeSet;
 use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
 use std::ffi::OsStr;
 use std::fs::{read_to_string, File};
@@ -47,15 +51,30 @@ pub fn run_script(
     // We need something better than this env var, but it's a reasonable start.
     let swift_version = std::env::var("UNIFFI_TEST_SWIFT_VERSION").unwrap_or("5".to_string());
 
-    // Compile the generated sources together to create a single swift module
-    compile_swift_module(
-        &out_dir,
-        &generated_sources.main_module,
-        &generated_sources.generated_swift_files,
-        &generated_sources.module_map,
-        &swift_version,
-        options,
-    )?;
+    if generated_sources.separate_modules.is_empty() {
+        // Compile the generated sources together to create a single swift module
+        compile_swift_module(
+            &out_dir,
+            &generated_sources.main_module,
+            &generated_sources.generated_swift_files,
+            &generated_sources.module_map,
+            &swift_version,
+            options,
+        )?;
+    } else {
+        // `generate_module_imports` is set: compile each crate's source into its own module,
+        // dependencies first, so that each module can import the ones it uses.
+        for (module_name, source) in &generated_sources.separate_modules {
+            compile_swift_module(
+                &out_dir,
+                module_name,
+                [source],
+                &generated_sources.module_map,
+                &swift_version,
+                options,
+            )?;
+        }
+    }
 
     // Run the test script against compiled bindings
     let mut command = create_command("swift", options);
@@ -135,6 +154,9 @@ struct GeneratedSources {
     main_module: String,
     generated_swift_files: Vec<Utf8PathBuf>,
     module_map: Utf8PathBuf,
+    // When the main crate sets `generate_module_imports`, each crate's module name and source, in
+    // an order where every crate comes after the crates whose types it uses.  Empty otherwise.
+    separate_modules: Vec<(String, Utf8PathBuf)>,
 }
 
 impl GeneratedSources {
@@ -157,6 +179,18 @@ impl GeneratedSources {
             .find(|s| s.ci.crate_name() == crate_name)
             .unwrap();
         let main_module = main_source.config.module_name();
+        let separate_modules = if main_source.config.generate_module_imports() {
+            dependency_order(&sources)?
+                .into_iter()
+                .map(|c| {
+                    let module_name = c.config.module_name();
+                    let source = out_dir.join(format!("{module_name}.swift"));
+                    (module_name, source)
+                })
+                .collect()
+        } else {
+            vec![]
+        };
         let modulemap_glob = glob(&out_dir.join("*.modulemap"))?;
         let module_map = match modulemap_glob.len() {
             0 => bail!("No modulemap files found in {out_dir}"),
@@ -184,8 +218,33 @@ impl GeneratedSources {
             main_module,
             generated_swift_files: glob(&out_dir.join("*.swift"))?,
             module_map,
+            separate_modules,
         })
     }
+}
+
+// Order the components so that each one comes after the components whose types it uses.
+fn dependency_order(components: &[Component<Config>]) -> Result<Vec<&Component<Config>>> {
+    let crate_names = components
+        .iter()
+        .map(|c| c.ci.crate_name())
+        .collect::<BTreeSet<_>>();
+    let mut ordered: Vec<&Component<Config>> = vec![];
+    while ordered.len() < components.len() {
+        let is_ordered = |crate_name: &str| ordered.iter().any(|o| o.ci.crate_name() == crate_name);
+        let next = components.iter().find(|c| {
+            !is_ordered(c.ci.crate_name())
+                && external_crate_names(&c.ci)
+                    .into_iter()
+                    .filter(|dep| crate_names.contains(dep))
+                    .all(is_ordered)
+        });
+        match next {
+            Some(c) => ordered.push(c),
+            None => bail!("the crates' external types form a cycle"),
+        }
+    }
+    Ok(ordered)
 }
 
 fn create_command(program: &str, options: &RunScriptOptions) -> Command {
