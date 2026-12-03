@@ -64,10 +64,15 @@ then we deconstruct the type into multiple FFI values and pass those.
 
 Deconstructing is limited by the JVM, which allows at most 255 parameter slots per method
 (`long` and `double` take 2 slots each).
-Since nested records and enums add up, a type can easily need more than that.
-To avoid this, records and enums that would deconstruct into more than 32 slots
-are passed as a FFI buffer instead, see "FFI buffers" below.
-If the arguments of a function still need more than 255 slots, then bindings generation fails.
+Since nested records and enums add up, a type or a function can easily need more than that.
+To avoid this, we fall back to FFI buffers, see "FFI buffers" below:
+
+* Records and enums that would deconstruct into more than 247 slots are passed as a FFI buffer instead.
+  This is slightly lower than the JVM limit,
+  since the generated functions add a few parameters of their own to the FFI values of a type.
+* If the arguments of a function need more than 255 slots,
+  then they are passed in a single FFI buffer, as if they were the fields of one large record.
+  Arguments that use the optimizations from "Receivers and ByRef" are still passed directly.
 
 Returning deconstructable types requires special handling that varies by the call type.
 See notes on "Returning deconstructed types" below for details.
@@ -76,8 +81,8 @@ Note: if a type deconstructs to exactly 1 FFI type, then we simply return it as 
 
 ## FFI buffers
 
-As described above, Vecs, HashMaps, HashSets, and records/enums that are too large to deconstruct
-get passed as a nio ByteBuffer.
+As described above, Vecs, HashMaps, HashSets, records/enums that are too large to deconstruct,
+and the arguments of functions that have too many of them get passed as a nio ByteBuffer.
 Here's how values are packed into those buffers.
 
 * Primitive values are packed using native-endian.
@@ -87,6 +92,7 @@ Here's how values are packed into those buffers.
 * Records are packed field-by-field.
   The `FfiBufferLayout` class is used to track the current size of the buffer
   and the offsets needed to properly align fields.
+  Function arguments are packed the same way.
 * Enums variants are packed as a `i32` discriminant, followed by all variant fields.
   The packing algorithm is the same as for records.
   The size of the enum is the max size of all variants.

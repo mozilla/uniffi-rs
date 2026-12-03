@@ -16,13 +16,25 @@ unsafe extern "system" fn Java_{{ package.jni_symbol_name() }}_uniffi_Scaffoldin
     uniffi::trace!("Calling {{ callable.name }}");
     unsafe {
         uniffi_jni::rust_call_with_env(uniffi_env, |uniffi_env| {
+            {%- if let Some(args_buffer) = callable.args_buffer %}
+            // Read all arguments before handling any errors, this way the buffer is always freed.
+            let (uniffi_args_ptr, uniffi_args_capacity) = uniffi_jni::lift_buffer(uniffi_env, {{ args_buffer.ffi_arg.name_rs() }})?;
             {%- for arg in callable.arguments_including_receiver() %}
+            {%- if let Some(offset) = arg.buffer_offset() %}
+            let uniffi_lift_result_{{ loop.index0 }} = {{ arg.ty.read_fn_rs() }}(uniffi_args_ptr.add({{ offset }}));
+            {%- endif %}
+            {%- endfor %}
+            uniffi::ffibuffer::free(uniffi_args_ptr, uniffi_args_capacity);
+            {%- endif %}
+            {%- for arg in callable.arguments_including_receiver() %}
+            {%- if arg.buffer_offset().is_none() %}
             let uniffi_lift_result_{{ loop.index0 }} = {{ arg.lift_fn_rs() }}(
                 uniffi_env,
                 {%- for ffi_arg in arg.ffi_args() %}
                 {{ ffi_arg.name_rs() }},
                 {%- endfor %}
             );
+            {%- endif %}
             let uniffi_arg_lifted_{{ loop.index0 }} = match uniffi_lift_result_{{ loop.index0 }} {
                 Ok(v) => v,
                 Err(uniffi_err) => {
@@ -151,13 +163,25 @@ unsafe extern "system" fn Java_{{ package.jni_symbol_name() }}_uniffi_Scaffoldin
     uniffi::trace!("Calling {{ callable.name }}");
     unsafe {
         uniffi_jni::rust_call_with_env(uniffi_env, |uniffi_env| {
+            {%- if let Some(args_buffer) = callable.args_buffer %}
+            // Read all arguments before handling any errors, this way the buffer is always freed.
+            let (uniffi_args_ptr, uniffi_args_capacity) = uniffi_jni::lift_buffer(uniffi_env, {{ args_buffer.ffi_arg.name_rs() }})?;
             {%- for arg in callable.arguments_including_receiver() %}
+            {%- if let Some(offset) = arg.buffer_offset() %}
+            let uniffi_lift_result_{{ arg.index }} = {{ arg.ty.read_fn_rs() }}(uniffi_args_ptr.add({{ offset }}));
+            {%- endif %}
+            {%- endfor %}
+            uniffi::ffibuffer::free(uniffi_args_ptr, uniffi_args_capacity);
+            {%- endif %}
+            {%- for arg in callable.arguments_including_receiver() %}
+            {%- if arg.buffer_offset().is_none() %}
             let uniffi_lift_result_{{ arg.index }} = {{ arg.lift_fn_rs() }}(
                 uniffi_env,
                 {%- for ffi_arg in arg.ffi_args() %}
                 {{ ffi_arg.name_rs() }},
                 {%- endfor %}
             );
+            {%- endif %}
             let uniffi_arg_lifted_{{ loop.index0 }} = match uniffi_lift_result_{{ loop.index0 }} {
                 Ok(v) => v,
                 Err(uniffi_err) => {

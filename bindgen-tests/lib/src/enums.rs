@@ -42,6 +42,7 @@ pub enum ComplexEnum {
 }
 
 // Enum with a large number of fields, see `LargeRec`
+#[allow(clippy::large_enum_variant)]
 #[derive(uniffi::Enum, Clone)]
 pub enum LargeEnum {
     A {
@@ -51,6 +52,15 @@ pub enum LargeEnum {
     },
     B(LargeRec),
     C,
+    // Variant with a very large number of fields, see `NestedLargeRec`
+    D {
+        a: LargeRec,
+        b: LargeRec,
+        c: LargeRec,
+        d: LargeRec,
+        e: LargeRec,
+        f: LargeRec,
+    },
 }
 
 #[uniffi::export]
