@@ -10,12 +10,12 @@ use syn::{
     braced, bracketed, parenthesized,
     parse::{Parse, ParseStream},
     token::Brace,
-    Macro, Meta, Token,
+    Macro, Token,
 };
 
 use crate::{
-    kw, paths::LookupCache, BuiltinItem, CompileEnv, Error, Ir, IrChanges, Namespace, Result,
-    VisitUnresolvedItem,
+    kw, paths::LookupCache, BuiltinItem, CfgPredicate, CompileEnv, Error, Ir, IrChanges, Namespace,
+    Result, VisitUnresolvedItem,
 };
 
 pub fn resolve_cfg_select_macros(ir: &mut Ir) -> Result<()> {
@@ -66,12 +66,12 @@ pub fn resolve_cfg_select_macros(ir: &mut Ir) -> Result<()> {
 
 fn resolve_cfg_select(env: &CompileEnv, mac: &Macro) -> syn::Result<Vec<syn::Item>> {
     let select = mac.parse_body_with(CfgSelect::parse)?;
-    select.resolve(env)
+    Ok(select.resolve(env))
 }
 
 fn resolve_cfg_if(env: &CompileEnv, mac: &Macro) -> syn::Result<Vec<syn::Item>> {
     let select = mac.parse_body_with(CfgSelect::parse_cfg_if)?;
-    select.resolve(env)
+    Ok(select.resolve(env))
 }
 
 /// Parsed `cfg_select!` body
@@ -82,7 +82,7 @@ pub struct CfgSelect {
 }
 
 pub struct CfgSelectBranch {
-    condition: Meta,
+    condition: CfgPredicate,
     items: Vec<syn::Item>,
 }
 
@@ -106,14 +106,14 @@ impl Parse for CfgSelect {
 }
 
 impl CfgSelect {
-    fn resolve(self, env: &CompileEnv) -> syn::Result<Vec<syn::Item>> {
+    fn resolve(self, env: &CompileEnv) -> Vec<syn::Item> {
         for branch in self.branches {
-            if env.check(&branch.condition)? {
-                return Ok(branch.items);
+            if env.check(&branch.condition) {
+                return branch.items;
             }
         }
 
-        Ok(self.else_.unwrap_or_default())
+        self.else_.unwrap_or_default()
     }
 
     fn parse_branch(input: ParseStream<'_>) -> syn::Result<CfgSelectBranch> {
@@ -165,7 +165,7 @@ impl CfgSelect {
         Ok(parsed)
     }
 
-    fn parse_cfg_if_condition(input: ParseStream<'_>) -> syn::Result<Meta> {
+    fn parse_cfg_if_condition(input: ParseStream<'_>) -> syn::Result<CfgPredicate> {
         let _: Token![#] = input.parse()?;
         let content;
         bracketed!(content in input);
@@ -267,6 +267,19 @@ mod test {
             run_resolve_item(&ir, &mut cache, "cfg_select_test", "RecordC"),
             Ok("cfg_select_test::RecordC".into())
         );
+
+        assert_eq!(
+            run_resolve_item(&ir, &mut cache, "cfg_select_test", "BoolRecordFalse"),
+            Err(ErrorKind::NotFound),
+        );
+        assert_eq!(
+            run_resolve_item(&ir, &mut cache, "cfg_select_test", "BoolRecordTrue"),
+            Ok("cfg_select_test::BoolRecordTrue".into())
+        );
+        assert_eq!(
+            run_resolve_item(&ir, &mut cache, "cfg_select_test", "BoolRecordElse"),
+            Err(ErrorKind::NotFound),
+        );
     }
 
     // Same as test_cfg_select, but using `cfg_if`
@@ -348,6 +361,19 @@ mod test {
             run_resolve_item(&ir, &mut cache, "cfg_if_test", "RecordC"),
             Ok("cfg_if_test::RecordC".into())
         );
+
+        assert_eq!(
+            run_resolve_item(&ir, &mut cache, "cfg_if_test", "BoolRecordFalse"),
+            Err(ErrorKind::NotFound),
+        );
+        assert_eq!(
+            run_resolve_item(&ir, &mut cache, "cfg_if_test", "BoolRecordTrue"),
+            Ok("cfg_if_test::BoolRecordTrue".into())
+        );
+        assert_eq!(
+            run_resolve_item(&ir, &mut cache, "cfg_if_test", "BoolRecordElse"),
+            Err(ErrorKind::NotFound),
+        );
     }
 
     /// Test tricky cases that require multiple item resolution passes to get right
@@ -369,5 +395,17 @@ mod test {
             run_resolve_item(&ir, &mut cache, "cfg_select_test", "mod2::RecordAAlias"),
             Ok("cfg_select_test::mod2::RecordAAlias".into())
         );
+    }
+
+    #[test]
+    fn test_cfg_if_rejects_trailing_tokens() {
+        use syn::parse::Parser;
+
+        assert!(CfgSelect::parse_cfg_if
+            .parse_str("if #[cfg(true extra)] {}")
+            .is_err());
+        assert!(CfgSelect::parse_cfg_if
+            .parse_str("if #[cfg(true) extra] {}")
+            .is_err());
     }
 }

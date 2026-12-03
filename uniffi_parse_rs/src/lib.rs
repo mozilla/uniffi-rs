@@ -36,7 +36,7 @@ mod traits;
 mod types;
 mod use_;
 
-pub use compile_env::CompileEnv;
+pub use compile_env::{CfgPredicate, CompileEnv};
 pub use custom_types::CustomType;
 pub use enums::{Enum, Variant};
 pub use errors::{Error, ErrorContext, ErrorKind};
