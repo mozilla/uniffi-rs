@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     str::FromStr,
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -31,6 +31,7 @@ mod objects;
 mod paths;
 mod public_paths;
 mod records;
+mod remote_types;
 mod trait_impls;
 mod traits;
 mod types;
@@ -91,6 +92,35 @@ impl Parser {
         let compile_env = CompileEnv::new(self.target.clone(), features);
         self.ir
             .add_crate_root(name, path, compile_env)
+            .map_err(|e| anyhow::anyhow!("{e}"))
+    }
+
+    /// Add a crate that a remote type is declared for
+    ///
+    /// These crates don't depend on UniFFI.
+    /// Parsing them lets us resolve paths to the original items of remote types,
+    /// including paths that go through a re-export or a type alias.
+    /// See [Self::unparsed_remote_crates] for how to find them.
+    pub fn add_remote_crate_root(
+        &mut self,
+        name: &str,
+        path: &Utf8Path,
+        features: Vec<String>,
+    ) -> anyhow::Result<()> {
+        let compile_env = CompileEnv::new(self.target.clone(), features);
+        self.ir
+            .add_remote_crate_root(name, path, compile_env)
+            .map_err(|e| anyhow::anyhow!("{e}"))
+    }
+
+    /// Names of the crates that remote types are declared for, but that haven't been added
+    ///
+    /// Call this after adding all other crates.
+    /// Call it again after adding crates with [Self::add_remote_crate_root],
+    /// since those can re-export items from other crates.
+    pub fn unparsed_remote_crates(&mut self) -> anyhow::Result<BTreeSet<String>> {
+        self.ir
+            .unparsed_remote_crates()
             .map_err(|e| anyhow::anyhow!("{e}"))
     }
 

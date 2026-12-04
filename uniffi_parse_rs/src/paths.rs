@@ -226,6 +226,35 @@ impl<'ir> RPath<'ir> {
         path: &Path,
         namespace: Namespace,
     ) -> Result<Self> {
+        match self._resolve_global_path(ir, cache, path, namespace) {
+            Err(e) if e.is_not_found() => {
+                // Paths to the original items of remote types that we couldn't find
+                let remote_paths = match namespace {
+                    Namespace::Type => ir.remote_type_paths.get(&path_string(path)),
+                    _ => None,
+                };
+                match remote_paths.map(Vec::as_slice) {
+                    Some([remote_path]) => {
+                        trace!("  resolved to remote type");
+                        self.resolve_global_path(ir, cache, remote_path, namespace)
+                    }
+                    // More than one crate declared a remote type for the item
+                    Some(_) => Err(Error::new(self.file_id(), path.span(), NameConflict)),
+                    None => Err(e),
+                }
+            }
+            result => result,
+        }
+    }
+
+    // `resolve_global_path`, without the lookup in `Ir::remote_type_paths`
+    fn _resolve_global_path(
+        &self,
+        ir: &'ir Ir,
+        cache: &mut LookupCache<'ir>,
+        path: &Path,
+        namespace: Namespace,
+    ) -> Result<Self> {
         trace!("Path::resolve_global_path {}", quote::quote! { #path });
         if path.segments.is_empty() {
             return Err(Error::new(self.file_id(), path.span(), NotFound));
@@ -272,6 +301,10 @@ impl<'ir> RPath<'ir> {
                 }
                 None => {
                     trace!("  not found");
+                    // Remember the crate name, `Ir::unparsed_remote_crates` returns these.
+                    if path.segments.len() > 1 {
+                        cache.unknown_crates.insert(first_ident.unraw().to_string());
+                    }
                     Err(Error::new(self.file_id(), path.span(), NotFound))
                 }
             },
@@ -415,10 +448,12 @@ impl<'ir> RPath<'ir> {
             }
         }
         match found {
-            Some((_, Item::UseRemoteType(path))) => Ok(Some(ChildItem {
-                path: self.resolve(ir, cache, path, namespace)?,
-                vis: Visibility::Public,
-            })),
+            Some((_, Item::UseRemoteType(path) | Item::LinkRemoteType(_, path))) => {
+                Ok(Some(ChildItem {
+                    path: self.resolve(ir, cache, path, namespace)?,
+                    vis: Visibility::Public,
+                }))
+            }
             Some((_, item)) => Ok(Some(ChildItem {
                 path: self.append_child(item),
                 vis: Visibility::Public,
@@ -652,6 +687,7 @@ impl Namespace {
                 | Item::Udl(_)
                 | Item::Type(_)
                 | Item::UseRemoteType(_)
+                | Item::LinkRemoteType(_, _)
                 | Item::NonUniffi(_, _) => true,
                 Item::Builtin(builtin) => !matches!(
                     builtin,
@@ -713,15 +749,21 @@ pub struct LookupCache<'ir> {
     // Cached results for `RPath::public_path_to_item()`
     // This maps path strings to lookup results
     pub public_paths: HashMap<String, Result<ItemNames>>,
+    // Crate names from paths that we couldn't resolve, because we didn't parse the crate
+    pub unknown_crates: HashSet<String>,
 }
 
-fn get_builtin_item(path: &Path) -> Option<&'static Item> {
-    let path = path
-        .segments
+/// Format a path as a string, without generic arguments
+pub fn path_string(path: &Path) -> String {
+    path.segments
         .iter()
         .map(|seg| seg.ident.unraw().to_string())
         .collect::<Vec<_>>()
-        .join("::");
+        .join("::")
+}
+
+fn get_builtin_item(path: &Path) -> Option<&'static Item> {
+    let path = path_string(path);
 
     match path.as_str() {
         "std::primitive::unit" | "core::primitive::unit" => {

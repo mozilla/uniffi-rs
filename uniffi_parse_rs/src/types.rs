@@ -1535,6 +1535,191 @@ pub mod tests {
                 name: "LogLevel".into(),
             })
         );
+        assert_eq!(
+            run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types::consumer", "Url", None),
+            Ok(uniffi_meta::Type::Object {
+                module_path: "remote_types::remote".into(),
+                name: "Url".into(),
+                imp: ObjectImpl::Struct,
+            })
+        );
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "url::parser::Url",
+                None
+            ),
+            Err(ErrorKind::NotFound)
+        );
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "anyhow::Error",
+                None
+            ),
+            Ok(uniffi_meta::Type::Object {
+                module_path: "remote_types".into(),
+                name: "AnyhowError".into(),
+                imp: ObjectImpl::Struct,
+            })
+        );
+        assert_eq!(
+            run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types::consumer", "usize", None),
+            Ok(uniffi_meta::Type::Custom {
+                module_path: "remote_types::remote".into(),
+                name: "Count".into(),
+                builtin: Box::new(uniffi_meta::Type::UInt64),
+            })
+        );
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "serde_json::Value",
+                None
+            ),
+            Ok(uniffi_meta::Type::Custom {
+                module_path: "remote_types::remote".into(),
+                name: "Json".into(),
+                builtin: Box::new(uniffi_meta::Type::String),
+            })
+        );
+    }
+
+    #[test]
+    fn test_remote_types_from_parsed_crates() {
+        let ir = Ir::new_for_test_with_remote_crates(
+            &["remote_types", "remote_types2"],
+            &["remote_lib", "remote_lib2"],
+        );
+        let mut cache = LookupCache::default();
+        let host = uniffi_meta::Type::Object {
+            module_path: "remote_types::parsed".into(),
+            name: "Host".into(),
+            imp: ObjectImpl::Struct,
+        };
+        let config = uniffi_meta::Type::Record {
+            module_path: "remote_types::parsed".into(),
+            name: "Config".into(),
+        };
+
+        for ty in [
+            "remote_lib::Host",
+            // The module that defines the item
+            "remote_lib::host::Host",
+            // Type alias in the other crate
+            "remote_lib::HostAlias",
+        ] {
+            assert_eq!(
+                run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types::consumer", ty, None),
+                Ok(host.clone()),
+                "{ty}"
+            );
+        }
+        // A different item with the same name
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "remote_lib::other::Host",
+                None
+            ),
+            Err(ErrorKind::InvalidType)
+        );
+        // `remote_lib` re-exports this one from `remote_lib2`
+        for ty in ["remote_lib::Config", "remote_lib2::Config"] {
+            assert_eq!(
+                run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types::consumer", ty, None),
+                Ok(config.clone()),
+                "{ty}"
+            );
+        }
+        // Remote custom type that was declared with a type alias
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "remote_lib::PortNumber",
+                None
+            ),
+            Ok(uniffi_meta::Type::Custom {
+                module_path: "remote_types::parsed".into(),
+                name: "Port".into(),
+                builtin: Box::new(uniffi_meta::Type::UInt16),
+            })
+        );
+        // `remote_types2` uses the remote type from `remote_types`
+        assert_eq!(
+            run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types2::consumer", "Host", None),
+            Ok(host.clone())
+        );
+        // Both crates declared a remote type for `remote_lib::Shared`.
+        // The modules with the declarations use their own remote type.
+        for module in ["remote_types::parsed", "remote_types2::shared"] {
+            assert_eq!(
+                run_resolve_uniffi_meta_type(&ir, &mut cache, module, "Shared", None),
+                Ok(uniffi_meta::Type::Object {
+                    module_path: module.into(),
+                    name: "Shared".into(),
+                    imp: ObjectImpl::Struct,
+                }),
+                "{module}"
+            );
+        }
+        // The path to the original item is ambiguous everywhere else
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "remote_lib::Shared",
+                None
+            ),
+            Err(ErrorKind::NameConflict)
+        );
+        // The parser can't find this item in `remote_lib`,
+        // so it also needs the path from the declaration
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "remote_lib::Gated",
+                None
+            ),
+            Ok(uniffi_meta::Type::Object {
+                module_path: "remote_types::parsed".into(),
+                name: "Gated".into(),
+                imp: ObjectImpl::Struct,
+            })
+        );
+        // We didn't parse `anyhow`, so this one still needs the path from the declaration
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "anyhow::Error",
+                None
+            ),
+            Ok(uniffi_meta::Type::Object {
+                module_path: "remote_types".into(),
+                name: "AnyhowError".into(),
+                imp: ObjectImpl::Struct,
+            })
+        );
+
+        // We only parse `remote_lib` and `remote_lib2` to resolve paths
+        let mut crate_names = Vec::from_iter(ir.into_metadata_group_map().unwrap().into_keys());
+        crate_names.sort();
+        assert_eq!(crate_names, ["remote_types", "remote_types2"]);
     }
 
     #[test]
