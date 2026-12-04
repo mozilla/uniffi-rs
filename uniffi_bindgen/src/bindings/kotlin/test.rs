@@ -91,6 +91,11 @@ fn build_jar(
     }
 
     let mut command = kotlinc_command(options);
+    // Only needed by the bindings tests that use `generate_serializable_annotation`, so the other
+    // tests still run without the plugin.
+    if let Some(plugin) = find_kotlinx_serialization_plugin() {
+        command.arg(format!("-Xplugin={plugin}"));
+    }
     command
         // Our generated bindings should not produce any warnings; fail tests if they do.
         .arg("-Werror")
@@ -117,6 +122,66 @@ fn kotlinc_command(options: &RunScriptOptions) -> Command {
         command.arg("-nowarn");
     }
     command
+}
+
+/// Find the KotlinX Serialization compiler plugin that comes with `kotlinc`.
+fn find_kotlinx_serialization_plugin() -> Option<Utf8PathBuf> {
+    // kotlin-serialization-compiler-plugin.jar (no x after kotlin!) was not present until Kotlin 1.9.
+    let plugin = find_kotlinc_installation()
+        .ok()?
+        .join("lib/kotlinx-serialization-compiler-plugin.jar");
+    plugin.try_exists().is_ok_and(|e| e).then_some(plugin)
+}
+
+fn find_kotlinc_installation() -> Result<Utf8PathBuf> {
+    let Some(path_var) = env::var_os("PATH") else {
+        bail!("Environment variable PATH not present")
+    };
+    let kotlinc_executable_name = if cfg!(target_os = "windows") {
+        "kotlinc.bat"
+    } else {
+        "kotlinc"
+    };
+    if let Some(installation) = env::split_paths(&path_var)
+        .flat_map(|path| {
+            // If we find <path>/kotlinc or <path>/kotlinc.bat,
+            let compiler_path = path.join(kotlinc_executable_name);
+            compiler_path
+                .try_exists()
+                .is_ok_and(|e| e)
+                .then_some((path, compiler_path))
+        })
+        .flat_map(|(path, compiler_path)| {
+            // Scan the parent of the symbolic link target of <path>/kotlinc first, then <path>,
+            let link_resolved_path = compiler_path
+                .canonicalize()
+                .ok()
+                .and_then(|p| p.parent().map(ToOwned::to_owned));
+            link_resolved_path.into_iter().chain(std::iter::once(path))
+        })
+        .filter(|path| {
+            // Make sure <path> is <installation>/bin,
+            path.file_name()
+                .and_then(|f| f.to_str())
+                .is_some_and(|s| s == "bin")
+        })
+        .flat_map(|path| {
+            // Collect <installation>,
+            path.parent().map(ToOwned::to_owned)
+        })
+        .filter(|installation| {
+            // And if <installation>/lib exists,
+            installation.join("lib").try_exists().is_ok_and(|e| e)
+        })
+        // Try converting it into Utf8PathBuf and,
+        .flat_map(Utf8PathBuf::from_path_buf)
+        .next()
+    {
+        // Return the first occurrence of such <installation>.
+        return Ok(installation);
+    }
+
+    bail!("Could not find a directory containing the kotlinc executable and the required JAR files")
 }
 
 fn calc_classpath(extra_paths: Vec<&Utf8Path>) -> String {
