@@ -15,5 +15,8 @@ pub mod other {
 
 pub struct PortNumber(pub u16);
 
+// Both `remote_types` and `remote_types2` declare a remote type for this one
+pub struct Shared;
+
 // Re-exported from another crate
 pub use remote_lib2::Config;

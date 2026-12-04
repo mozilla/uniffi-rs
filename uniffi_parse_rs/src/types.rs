@@ -250,8 +250,7 @@ impl<'ir> RPath<'ir> {
         cache: &mut LookupCache<'ir>,
         ty: &syn::Type,
     ) -> Result<Type> {
-        let mut context = ResolveTypeContext::new(self.crate_root()?);
-        self._resolve_type(ir, cache, ty, &mut context)
+        self._resolve_type(ir, cache, ty, &mut ResolveTypeContext::default())
             .map_err(|e| e.context(self.file_id(), ty.span(), "while resolving type"))
     }
 
@@ -361,7 +360,7 @@ impl<'ir> RPath<'ir> {
         ir: &'ir Ir,
         cache: &mut LookupCache<'ir>,
         mut ty: &syn::Type,
-        context: &mut ResolveTypeContext<'ir>,
+        context: &mut ResolveTypeContext,
     ) -> Result<Type> {
         // Unwrap paren/groups
         loop {
@@ -393,14 +392,6 @@ impl<'ir> RPath<'ir> {
                     return Ok(Type::SelfTy);
                 }
                 let path_to_type = self.resolve(ir, cache, &ty_path.path, Namespace::Type)?;
-                // If the crate declared a remote item for this item, then use that instead.
-                let path_to_type = match path_to_type.item()? {
-                    Item::NonUniffi(_, _) | Item::Type(_) => context
-                        .crate_root
-                        .remote_item_for(ir, cache, &path_to_type)?
-                        .unwrap_or(path_to_type),
-                    _ => path_to_type,
-                };
                 // We can use `mem::take` to remove the generic_params and use them for this lookup.
                 // If we need to recurse another level, we want a new set of generic params anyways.
                 let generics = GenericArgs::new_with_context_params(
@@ -604,11 +595,8 @@ impl<'ir> RPath<'ir> {
 }
 
 /// Context for `resolve_type` this tracks data needed for recursive calls via type aliases
-struct ResolveTypeContext<'ir> {
-    /// Root of the crate that the type is used in
-    ///
-    /// Used to find the remote items that the crate declared.
-    crate_root: RPath<'ir>,
+#[derive(Default)]
+struct ResolveTypeContext {
     /// Paths that we've seen while resolving a type.
     ///
     /// Used to detect cycles between type aliases
@@ -618,16 +606,6 @@ struct ResolveTypeContext<'ir> {
     /// This stores the generic parameters from the previous type aliases.
     /// For example, `T`, `E` from `type ResultAlias<T, E=Error> = Result<T, E>`
     generic_params: HashMap<Ident, Type>,
-}
-
-impl<'ir> ResolveTypeContext<'ir> {
-    fn new(crate_root: RPath<'ir>) -> Self {
-        Self {
-            crate_root,
-            paths_seen: HashSet::default(),
-            generic_params: HashMap::default(),
-        }
-    }
 }
 
 pub struct GenericArgs<'a> {
@@ -758,7 +736,7 @@ impl<'a> GenericArgs<'a> {
                         ir,
                         cache,
                         default_ty,
-                        &mut ResolveTypeContext::new(type_mod.crate_root()?),
+                        &mut ResolveTypeContext::default(),
                     )?,
                 );
             } else {
@@ -1682,16 +1660,29 @@ pub mod tests {
             run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types2::consumer", "Host", None),
             Ok(host.clone())
         );
-        // `remote_types2` didn't declare this one
+        // Both crates declared a remote type for `remote_lib::Shared`.
+        // The modules with the declarations use their own remote type.
+        for module in ["remote_types::parsed", "remote_types2::shared"] {
+            assert_eq!(
+                run_resolve_uniffi_meta_type(&ir, &mut cache, module, "Shared", None),
+                Ok(uniffi_meta::Type::Object {
+                    module_path: module.into(),
+                    name: "Shared".into(),
+                    imp: ObjectImpl::Struct,
+                }),
+                "{module}"
+            );
+        }
+        // The path to the original item is ambiguous everywhere else
         assert_eq!(
             run_resolve_uniffi_meta_type(
                 &ir,
                 &mut cache,
-                "remote_types2::consumer",
-                "remote_lib::Config",
+                "remote_types::consumer",
+                "remote_lib::Shared",
                 None
             ),
-            Err(ErrorKind::InvalidType)
+            Err(ErrorKind::NameConflict)
         );
         // We didn't parse `anyhow`, so this one still needs the path from the declaration
         assert_eq!(

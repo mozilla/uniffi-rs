@@ -52,6 +52,9 @@ If a crate isn't parsed, which is always the case for `std`,
 then only the path from the `use` statement or type alias next to the remote type works,
 plus paths to the remote type itself.
 
+If more than one crate declares a remote type for the same item,
+then paths to the original item are ambiguous outside of the modules with the declarations.
+
 # What works
 
 * `#[derive(uniffi::Record)]`, `#[derive(uniffi::Enum)]` and `#[derive(uniffi::Object)]`

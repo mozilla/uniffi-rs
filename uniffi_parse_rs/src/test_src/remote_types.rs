@@ -40,10 +40,13 @@ pub mod remote {
 
 // Remote types for a crate that we parse in `test_remote_types_from_parsed_crates`
 pub mod parsed {
-    use remote_lib::{Config, Host};
+    use remote_lib::{Config, Host, Shared};
 
     #[uniffi::remote(Object)]
     pub struct Host;
+
+    #[uniffi::remote(Object)]
+    pub struct Shared;
 
     #[uniffi::remote(Record)]
     pub struct Config {
@@ -60,7 +63,7 @@ pub mod parsed {
 }
 
 pub mod consumer {
-    // Refers to the remote type by its original path, not the path of the remote item
+    // Refers to the remote type by the path of the original item
     use url::Url;
 
     #[uniffi::export]
