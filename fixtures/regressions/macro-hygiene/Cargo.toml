@@ -1,0 +1,17 @@
+[package]
+name = "uniffi-fixture-regression-macro-hygiene"
+edition = "2021"
+version = "0.22.0"
+license = "MPL-2.0"
+publish = false
+
+[lib]
+crate-type = ["lib"]
+name = "uniffi_regression_macro_hygiene"
+
+[dependencies]
+async-trait = "0.1"
+uniffi = { workspace = true, features = ["scaffolding-ffi-buffer-fns"] }
+
+[features]
+ffi-trace = ["uniffi/ffi-trace"]

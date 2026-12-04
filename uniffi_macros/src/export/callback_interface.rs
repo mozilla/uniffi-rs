@@ -58,26 +58,25 @@ pub(super) fn trait_impl(
 
     let vtable_fields = methods.iter().map(|sig| {
         let ident = &sig.ident;
-        let param_names = sig.scaffolding_param_names();
         let param_types = sig.scaffolding_param_types();
         let lift_return_type = ffiops::lift_return_type(&sig.return_ty);
         if !sig.is_async {
             quote! {
                 pub #ident: extern "C" fn(
-                    uniffi_handle: u64,
-                    #(#param_names: #param_types,)*
-                    uniffi_out_return: &mut #lift_return_type,
-                    uniffi_out_call_status: &mut ::uniffi::RustCallStatus,
+                    u64,
+                    #(#param_types,)*
+                    &mut #lift_return_type,
+                    &mut ::uniffi::RustCallStatus,
                 ),
             }
         } else {
             quote! {
                 pub #ident: extern "C" fn(
-                    uniffi_handle: u64,
-                    #(#param_names: #param_types,)*
-                    uniffi_callback: ::uniffi::ForeignFutureCallback<#lift_return_type>,
-                    uniffi_callback_data: u64,
-                    uniffi_out_dropped_callback: &mut ::uniffi::ForeignFutureDroppedCallbackStruct,
+                    u64,
+                    #(#param_types,)*
+                    ::uniffi::ForeignFutureCallback<#lift_return_type>,
+                    u64,
+                    &mut ::uniffi::ForeignFutureDroppedCallbackStruct,
                 ),
             }
         }
@@ -242,28 +241,37 @@ fn gen_method_impl(sig: &FnSignature, vtable_cell: &Ident) -> syn::Result<TokenS
     let lift_return_type = ffiops::lift_return_type(&sig.return_ty);
     let lift_foreign_return = ffiops::lift_foreign_return(&sig.return_ty);
 
+    let vtable = Ident::new("vtable", Span::mixed_site());
+
     if !is_async {
+        let uniffi_call_status = Ident::new("uniffi_call_status", Span::mixed_site());
+        let uniffi_return_value = Ident::new("uniffi_return_value", Span::mixed_site());
         Ok(quote! {
             fn #ident(#self_param, #(#params),*) -> #return_ty {
-                let vtable = #vtable_cell.get();
-                let mut uniffi_call_status: ::uniffi::RustCallStatus = ::std::default::Default::default();
-                let mut uniffi_return_value: #lift_return_type = ::uniffi::FfiDefault::ffi_default();
-                (vtable.#ident)(self.handle, #(#lower_exprs,)* &mut uniffi_return_value, &mut uniffi_call_status);
-                #lift_foreign_return(uniffi_return_value, uniffi_call_status)
+                let #vtable = #vtable_cell.get();
+                let mut #uniffi_call_status: ::uniffi::RustCallStatus = ::std::default::Default::default();
+                let mut #uniffi_return_value: #lift_return_type = ::uniffi::FfiDefault::ffi_default();
+                (#vtable.#ident)(self.handle, #(#lower_exprs,)* &mut #uniffi_return_value, &mut #uniffi_call_status);
+                #lift_foreign_return(#uniffi_return_value, #uniffi_call_status)
             }
         })
     } else {
+        let uniffi_future_callback = Ident::new("uniffi_future_callback", Span::mixed_site());
+        let uniffi_future_callback_data =
+            Ident::new("uniffi_future_callback_data", Span::mixed_site());
+        let uniffi_foreign_future_dropped_callback =
+            Ident::new("uniffi_foreign_future_dropped_callback", Span::mixed_site());
         Ok(quote! {
             async fn #ident(#self_param, #(#params),*) -> #return_ty {
-                let vtable = #vtable_cell.get();
+                let #vtable = #vtable_cell.get();
                 ::uniffi::foreign_async_call::<_, #return_ty, crate::UniFfiTag>(
-                    move |uniffi_future_callback, uniffi_future_callback_data, uniffi_foreign_future_dropped_callback| {
-                        (vtable.#ident)(
+                    move |#uniffi_future_callback, #uniffi_future_callback_data, #uniffi_foreign_future_dropped_callback| {
+                        (#vtable.#ident)(
                             self.handle,
                             #(#lower_exprs,)*
-                            uniffi_future_callback,
-                            uniffi_future_callback_data,
-                            uniffi_foreign_future_dropped_callback
+                            #uniffi_future_callback,
+                            #uniffi_future_callback_data,
+                            #uniffi_foreign_future_dropped_callback
                         );
                 }).await
             }

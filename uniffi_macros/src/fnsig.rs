@@ -201,15 +201,17 @@ impl FnSignature {
     ///   - The lifted argument tuple on success
     ///   - The field name and error on failure (`Err(&'static str, anyhow::Error>`)
     pub fn lift_closure(&self, self_lift: Option<TokenStream>) -> TokenStream {
+        let v = Ident::new("v", Span::mixed_site());
+        let e = Ident::new("e", Span::mixed_site());
         let arg_lifts = self.args.iter().map(|arg| {
             let ident = &arg.ident;
             let try_lift = ffiops::try_lift(&arg.ty);
             let name = &arg.name;
             quote! {
                 match #try_lift(#ident) {
-                    ::std::result::Result::Ok(v) => v,
-                    ::std::result::Result::Err(e) => {
-                        return ::std::result::Result::Err((#name, e))
+                    ::std::result::Result::Ok(#v) => #v,
+                    ::std::result::Result::Err(#e) => {
+                        return ::std::result::Result::Err((#name, #e))
                     }
                 }
             }
@@ -227,17 +229,18 @@ impl FnSignature {
     /// This takes an Ok value returned by `lift_closure` with the name `uniffi_args` and generates
     /// a series of parameters to pass to the Rust function.
     pub fn rust_call_params(&self, self_lift: bool) -> TokenStream {
+        let uniffi_args = Ident::new("uniffi_args", Span::mixed_site());
         let start_idx = if self_lift { 1 } else { 0 };
         let args = self.args.iter().enumerate().map(|(i, arg)| {
             let idx = syn::Index::from(i + start_idx);
             let ty = &arg.ty;
             match &arg.ref_type {
-                None => quote! { uniffi_args.#idx },
+                None => quote! { #uniffi_args.#idx },
                 Some(ref_type) if arg.pass_by.is_mut_ref() => quote! {
-                    <#ty as ::std::borrow::BorrowMut<#ref_type>>::borrow_mut(&mut uniffi_args.#idx)
+                    <#ty as ::std::borrow::BorrowMut<#ref_type>>::borrow_mut(&mut #uniffi_args.#idx)
                 },
                 Some(ref_type) => quote! {
-                    <#ty as ::std::borrow::Borrow<#ref_type>>::borrow(&uniffi_args.#idx)
+                    <#ty as ::std::borrow::Borrow<#ref_type>>::borrow(&#uniffi_args.#idx)
                 },
             }
         });
