@@ -40,13 +40,16 @@ pub mod remote {
 
 // Remote types for a crate that we parse in `test_remote_types_from_parsed_crates`
 pub mod parsed {
-    use remote_lib::{Config, Host, Shared};
+    use remote_lib::{Config, Gated, Host, Shared};
 
     #[uniffi::remote(Object)]
     pub struct Host;
 
     #[uniffi::remote(Object)]
     pub struct Shared;
+
+    #[uniffi::remote(Object)]
+    pub struct Gated;
 
     #[uniffi::remote(Record)]
     pub struct Config {

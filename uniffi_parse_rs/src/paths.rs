@@ -226,6 +226,35 @@ impl<'ir> RPath<'ir> {
         path: &Path,
         namespace: Namespace,
     ) -> Result<Self> {
+        match self._resolve_global_path(ir, cache, path, namespace) {
+            Err(e) if e.is_not_found() => {
+                // Paths to the original items of remote types that we couldn't find
+                let remote_paths = match namespace {
+                    Namespace::Type => ir.remote_type_paths.get(&path_string(path)),
+                    _ => None,
+                };
+                match remote_paths.map(Vec::as_slice) {
+                    Some([remote_path]) => {
+                        trace!("  resolved to remote type");
+                        self.resolve_global_path(ir, cache, remote_path, namespace)
+                    }
+                    // More than one crate declared a remote type for the item
+                    Some(_) => Err(Error::new(self.file_id(), path.span(), NameConflict)),
+                    None => Err(e),
+                }
+            }
+            result => result,
+        }
+    }
+
+    // `resolve_global_path`, without the lookup in `Ir::remote_type_paths`
+    fn _resolve_global_path(
+        &self,
+        ir: &'ir Ir,
+        cache: &mut LookupCache<'ir>,
+        path: &Path,
+        namespace: Namespace,
+    ) -> Result<Self> {
         trace!("Path::resolve_global_path {}", quote::quote! { #path });
         if path.segments.is_empty() {
             return Err(Error::new(self.file_id(), path.span(), NotFound));
@@ -271,27 +300,12 @@ impl<'ir> RPath<'ir> {
                     Ok(RPath::new(item))
                 }
                 None => {
-                    // Paths to the original items of remote types, from crates we didn't parse
-                    let remote_paths = match namespace {
-                        Namespace::Type => ir.remote_type_paths.get(&path_string(path)),
-                        _ => None,
-                    };
-                    match remote_paths.map(Vec::as_slice) {
-                        Some([remote_path]) => {
-                            trace!("  resolved to remote type");
-                            self.resolve_global_path(ir, cache, remote_path, namespace)
-                        }
-                        // More than one crate declared a remote type for the item
-                        Some(_) => Err(Error::new(self.file_id(), path.span(), NameConflict)),
-                        None => {
-                            trace!("  not found");
-                            // Remember the crate name, `Ir::unparsed_remote_crates` returns these.
-                            if path.segments.len() > 1 {
-                                cache.unknown_crates.insert(first_ident.unraw().to_string());
-                            }
-                            Err(Error::new(self.file_id(), path.span(), NotFound))
-                        }
+                    trace!("  not found");
+                    // Remember the crate name, `Ir::unparsed_remote_crates` returns these.
+                    if path.segments.len() > 1 {
+                        cache.unknown_crates.insert(first_ident.unraw().to_string());
                     }
+                    Err(Error::new(self.file_id(), path.span(), NotFound))
                 }
             },
         }

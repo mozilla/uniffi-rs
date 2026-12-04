@@ -48,9 +48,12 @@ pub fn parse_url(input: String) -> url::Url { ... }
 ```
 
 `skip_parsing` and `exclude_packages` also apply to these crates.
-If a crate isn't parsed, which is always the case for `std`,
-then only the path from the `use` statement or type alias next to the remote type works,
-plus paths to the remote type itself.
+They are parsed with their default features.
+
+If the original item can't be found, then only the path from the `use` statement or type alias
+next to the remote type works, plus paths to the remote type itself.
+This is always the case for `std`, since it isn't parsed.
+It also happens for items that a macro generates or that are behind a feature that isn't a default one.
 
 If more than one crate declares a remote type for the same item,
 then paths to the original item are ambiguous outside of the modules with the declarations.

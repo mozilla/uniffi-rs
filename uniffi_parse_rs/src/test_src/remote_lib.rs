@@ -20,3 +20,12 @@ pub struct Shared;
 
 // Re-exported from another crate
 pub use remote_lib2::Config;
+
+// The tests don't enable this feature, so the parser can't find the item
+#[cfg(feature = "gated")]
+mod gated {
+    pub struct Gated;
+}
+
+#[cfg(feature = "gated")]
+pub use gated::Gated;

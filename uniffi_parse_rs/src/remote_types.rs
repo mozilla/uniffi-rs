@@ -17,16 +17,17 @@ use crate::{
 /// for example `use url::Url` followed by `#[uniffi::remote(Object)] pub struct Url;`.
 /// Other modules can use any path to the original item to refer to the remote type.
 ///
-/// If we parsed the crate of the original item,
+/// If we find the original item in a crate that we parsed,
 /// then add a [Item::LinkRemoteType] to the module of the original item.
 /// After that, normal path resolution finds the remote type.
 /// This is similar to how custom types move to the module of their Rust type.
 /// We add a link rather than moving the remote type,
 /// since the metadata for a remote type uses the module that it was declared in.
 ///
-/// If we didn't parse the crate, which is always the case for `std`,
-/// then only the path from the `use` statement or type alias works.
-/// Those are stored in [Ir::remote_type_paths].
+/// If we can't find the original item, then only the path from the `use` statement or type alias
+/// works.  Those are stored in [Ir::remote_type_paths].
+/// This is always the case for `std`, since we don't parse it.
+/// It also happens for items that a macro generates or that are behind a feature that's not enabled.
 ///
 /// Returns the names of the crates that we couldn't follow a path into.
 pub fn resolve_remote_items(ir: &mut Ir) -> Result<BTreeSet<String>> {
@@ -55,7 +56,7 @@ pub fn resolve_remote_items(ir: &mut Ir) -> Result<BTreeSet<String>> {
             let Some((original_module, original_ident)) =
                 module_path.original_item(ir, &mut cache, &ident)?
             else {
-                // We didn't parse the crate of the original item
+                // We couldn't find the original item
                 for original_path in module_path.original_paths(&ident)? {
                     let remote_paths = remote_type_paths.entry(original_path).or_default();
                     if !remote_paths.contains(&remote_path) {

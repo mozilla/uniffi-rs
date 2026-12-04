@@ -1684,6 +1684,22 @@ pub mod tests {
             ),
             Err(ErrorKind::NameConflict)
         );
+        // The parser can't find this item in `remote_lib`,
+        // so it also needs the path from the declaration
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "remote_lib::Gated",
+                None
+            ),
+            Ok(uniffi_meta::Type::Object {
+                module_path: "remote_types::parsed".into(),
+                name: "Gated".into(),
+                imp: ObjectImpl::Struct,
+            })
+        );
         // We didn't parse `anyhow`, so this one still needs the path from the declaration
         assert_eq!(
             run_resolve_uniffi_meta_type(

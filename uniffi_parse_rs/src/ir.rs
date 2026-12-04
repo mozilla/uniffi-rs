@@ -23,7 +23,7 @@ use crate::{
 #[derive(Default)]
 pub struct Ir {
     pub crate_roots: HashMap<Ident, CrateRoot>,
-    /// Remote types for original items from crates that we didn't parse
+    /// Remote types for original items that we couldn't find
     ///
     /// Maps the path from the `use` statement or type alias next to a remote type
     /// to the paths of the remote types that were declared for it.
