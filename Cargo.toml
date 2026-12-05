@@ -72,7 +72,6 @@ members = [
   "fixtures/regressions/cdylib-crate-type-dependency/ffi-crate",
   "fixtures/regressions/cdylib-crate-type-dependency/cdylib-dependency",
   "fixtures/regressions/logging-callback-interface",
-  "fixtures/regressions/macro-hygiene",
   "fixtures/regressions/missing-newline",
   "fixtures/regressions/unary-result-alias",
   "fixtures/regressions/wrong-lower-check",

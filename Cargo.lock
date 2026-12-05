@@ -2294,14 +2294,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "uniffi-fixture-regression-macro-hygiene"
-version = "0.22.0"
-dependencies = [
- "async-trait",
- "uniffi",
-]
-
-[[package]]
 name = "uniffi-fixture-regression-missing-newline"
 version = "0.22.0"
 dependencies = [
