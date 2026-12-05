@@ -63,8 +63,9 @@ pub enum ErrorKind {
     InvalidGenericArgLength { expected: usize },
     #[error("Cycle detected")]
     CycleDetected,
+    /// Stores the path that wasn't found
     #[error("Unknown item")]
-    NotFound,
+    NotFound(String),
     #[error("Failed to add UDL metadata {0}")]
     AddUdlMetadataError(String),
     #[error("Multiple UDL includes: {0:?}")]
@@ -152,7 +153,7 @@ impl Error {
     }
 
     pub fn is_not_found(&self) -> bool {
-        matches!(self.kind, ErrorKind::NotFound)
+        matches!(self.kind, ErrorKind::NotFound(_))
     }
 
     pub fn is_cycle_detected(&self) -> bool {
@@ -194,7 +195,7 @@ impl Error {
 
     pub fn notes(&self) -> Vec<String> {
         match self.kind {
-            ErrorKind::NotFound => {
+            ErrorKind::NotFound(_) => {
                 vec![
                     "Do you need to add a UniFFI derive or uniffi::export?".into(),
                     "Does the item come from a non-UniFFI crate?".into(),

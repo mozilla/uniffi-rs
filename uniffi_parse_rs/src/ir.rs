@@ -23,13 +23,15 @@ use crate::{
 #[derive(Default)]
 pub struct Ir {
     pub crate_roots: HashMap<Ident, CrateRoot>,
-    /// Remote types for original items that we couldn't find
+    /// Maps `(crate_name, original_path)` to the path of a remote type
     ///
-    /// Maps the path from the `use` statement or type alias next to a remote type
-    /// to the paths of the remote types that were declared for it.
-    pub remote_type_paths: HashMap<String, Vec<Path>>,
-    /// Crates that remote types are declared for, but that we haven't parsed
-    unparsed_remote_crates: BTreeSet<String>,
+    /// `original_path` is the path of the item that the remote type was declared for.
+    /// If we couldn't find that item, then it's the path that wasn't found.
+    /// Each crate has its own entries, since more than one crate can declare a remote type for
+    /// the same item.
+    pub remote_type_paths: HashMap<(String, String), Path>,
+    /// Crates that we haven't parsed, but that we need to resolve paths
+    pub unparsed_crates: BTreeSet<String>,
 }
 
 pub struct CrateRoot {
@@ -71,13 +73,19 @@ impl Ir {
         self._add_crate_root(crate_name, file_path, compile_env, true)
     }
 
-    /// Names of the crates that remote types are declared for, but that we haven't parsed
+    /// Names of the crates that we haven't parsed, but that we need to resolve paths
     ///
-    /// This resolves items to find the remote types.
+    /// These are the crates that remote types are declared for.
+    /// This resolves items to find them.
     /// Call it again after adding crates, since those can re-export items from other crates.
-    pub fn unparsed_remote_crates(&mut self) -> Result<BTreeSet<String>> {
+    pub fn unparsed_crates(&mut self) -> Result<BTreeSet<String>> {
         self.resolve_items()?;
-        Ok(self.unparsed_remote_crates.clone())
+        Ok(self
+            .unparsed_crates
+            .iter()
+            .filter(|name| !self.crate_roots.keys().any(|ident| ident == name))
+            .cloned()
+            .collect())
     }
 
     fn _add_crate_root(
@@ -150,7 +158,7 @@ impl Ir {
     ///
     /// This needs to run after adding all crates parsing, since it requires looking up module paths.
     ///
-    /// This can run multiple times, for example [Self::unparsed_remote_crates] calls it before
+    /// This can run multiple times, for example [Self::unparsed_crates] calls it before
     /// more crates are added.  Each call only resolves the syn items that are still unresolved.
     pub fn resolve_items(&mut self) -> Result<()> {
         // cfg_select! macros first, since they can generate other items
@@ -162,7 +170,7 @@ impl Ir {
         // We need to lookup the Rust type for `custom_type!` calls, which is handled by `resolve_simple_items`
         resolve_uniffi_macros(self)?;
         // Remote types next, now that we know all of them
-        self.unparsed_remote_crates = resolve_remote_items(self)?;
+        resolve_remote_items(self)?;
         // Last is trait impls
         //
         // We need to look up which type the trait was implemented for,
@@ -262,7 +270,7 @@ impl Ir {
         let mut ir = Self::new_for_test(test_sources);
         loop {
             let mut added_crate = false;
-            for crate_name in ir.unparsed_remote_crates().unwrap() {
+            for crate_name in ir.unparsed_crates().unwrap() {
                 let ident = format_ident!("{crate_name}");
                 if remote_sources.contains(&crate_name.as_str())
                     && !ir.crate_roots.contains_key(&ident)

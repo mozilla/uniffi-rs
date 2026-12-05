@@ -90,7 +90,7 @@ impl BindgenLoader {
             let mut seen = HashSet::new();
             loop {
                 let mut added_crate = false;
-                for crate_name in parser.unparsed_remote_crates()? {
+                for crate_name in parser.unparsed_crates()? {
                     if !seen.insert(crate_name.clone()) {
                         continue;
                     }

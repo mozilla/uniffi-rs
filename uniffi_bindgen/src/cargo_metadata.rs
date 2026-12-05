@@ -223,8 +223,10 @@ impl BindgenPathsLayer for CrateConfigSupplier {
         Some(SourceCrate {
             package_name: package.name.to_string(),
             crate_name,
-            // We only resolve paths to the items of this crate, so there's no need to work out
-            // which features the dependency graph enables.
+            // We only resolve paths to the items of this crate, so we don't work out which
+            // features the dependency graph enables.  This means that we can't find items behind
+            // a feature that a UniFFI crate enabled.  Paths to those only resolve to the remote
+            // type when they go through the same `use` statement or type alias as its declaration.
             features: package.features.get("default").cloned().unwrap_or_default(),
             src_path,
         })

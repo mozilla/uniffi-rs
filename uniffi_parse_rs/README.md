@@ -55,8 +55,8 @@ next to the remote type works, plus paths to the remote type itself.
 This is always the case for `std`, since it isn't parsed.
 It also happens for items that a macro generates or that are behind a feature that isn't a default one.
 
-If more than one crate declares a remote type for the same item,
-then paths to the original item are ambiguous outside of the modules with the declarations.
+Remote types belong to the crate that declares them, like with the proc-macros.
+Other crates need their own declaration or `use_remote_type!` before they can use the original item.
 
 # What works
 

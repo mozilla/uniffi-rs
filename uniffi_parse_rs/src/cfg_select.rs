@@ -201,11 +201,11 @@ mod test {
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_select_test", "RecordB"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("RecordB".into())),
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_select_test", "RecordC"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("RecordC".into())),
         );
 
         // When feature-b is present, then RecordB is defined
@@ -216,7 +216,7 @@ mod test {
         let mut cache = LookupCache::default();
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_select_test", "RecordA"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("RecordA".into())),
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_select_test", "RecordB"),
@@ -224,7 +224,7 @@ mod test {
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_select_test", "RecordC"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("RecordC".into())),
         );
 
         // If both features are present, then feature-a wins
@@ -242,11 +242,11 @@ mod test {
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_select_test", "RecordB"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("RecordB".into())),
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_select_test", "RecordC"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("RecordC".into())),
         );
 
         // If neither features are enabled, then record C is defined
@@ -257,11 +257,11 @@ mod test {
         let mut cache = LookupCache::default();
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_select_test", "RecordA"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("RecordA".into())),
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_select_test", "RecordB"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("RecordB".into())),
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_select_test", "RecordC"),
@@ -284,11 +284,11 @@ mod test {
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_if_test", "RecordB"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("RecordB".into())),
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_if_test", "RecordC"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("RecordC".into())),
         );
 
         // When feature-b is present, then RecordB is defined
@@ -299,7 +299,7 @@ mod test {
         let mut cache = LookupCache::default();
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_if_test", "RecordA"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("RecordA".into())),
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_if_test", "RecordB"),
@@ -307,7 +307,7 @@ mod test {
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_if_test", "RecordC"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("RecordC".into())),
         );
 
         // If both features are present, then feature-a wins
@@ -325,11 +325,11 @@ mod test {
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_if_test", "RecordB"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("RecordB".into())),
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_if_test", "RecordC"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("RecordC".into())),
         );
 
         // If neither features are enabled, then record C is defined
@@ -338,11 +338,11 @@ mod test {
         let mut cache = LookupCache::default();
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_if_test", "RecordA"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("RecordA".into())),
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_if_test", "RecordB"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("RecordB".into())),
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "cfg_if_test", "RecordC"),

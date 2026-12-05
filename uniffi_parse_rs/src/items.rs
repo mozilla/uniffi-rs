@@ -32,11 +32,6 @@ pub enum Item {
     UseItem(UseItem),
     UseGlob(UseGlob),
     UseRemoteType(Path),
-    /// Link from the original item of a remote type to the remote type.
-    ///
-    /// These have the ident of the original item and live in its module.
-    /// See [crate::remote_types::resolve_remote_items].
-    LinkRemoteType(Ident, Path),
     IncludeScaffolding(LitStr),
     // syn::Item that's doesn't have a UniFFI attribute.
     // These still can be used as custom types though.
@@ -114,7 +109,6 @@ impl Item {
             Item::CustomType(c) => Some(c.rust_type_ident().unraw()),
             Item::NonUniffi(_, ident) => Some(ident.unraw()),
             Item::UseRemoteType(p) => p.segments.last().map(|s| s.ident.unraw()),
-            Item::LinkRemoteType(ident, _) => Some(ident.unraw()),
             _ => None,
         }
     }
@@ -154,7 +148,6 @@ impl Item {
             Self::Type(t) => (&t.vis).into(),
             Self::Builtin(_)
             | Self::UseRemoteType(_)
-            | Self::LinkRemoteType(_, _)
             | Self::CustomType(_)
             | Self::FromUnexpectedUniffiCallbackError(_)
             | Self::Udl(_) => Visibility::Public,
@@ -173,7 +166,6 @@ impl Item {
             Item::Enum(en) => en.attrs.remote,
             Item::Object(o) => o.attrs.remote,
             Item::UseRemoteType(_) => true,
-            Item::LinkRemoteType(_, _) => true,
             Item::CustomType(_) => true,
             _ => false,
         }
@@ -233,10 +225,6 @@ impl fmt::Debug for Item {
                 .finish(),
             Self::NonUniffi(_, i) => f.debug_tuple("NonUniffi").field(&i.to_string()).finish(),
             Self::UseRemoteType(_) => f.debug_tuple("UseRemoteType").finish(),
-            Self::LinkRemoteType(ident, _) => f
-                .debug_tuple("LinkRemoteType")
-                .field(&ident.to_string())
-                .finish(),
             Self::IncludeScaffolding(_) => f.debug_tuple("IncludeScaffolding").finish(),
             Self::Builtin(builtin) => f.debug_tuple("Builtin").field(&builtin).finish(),
             Self::FromUnexpectedUniffiCallbackError(ty) => f

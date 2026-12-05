@@ -100,7 +100,7 @@ impl Parser {
     /// These crates don't depend on UniFFI.
     /// Parsing them lets us resolve paths to the original items of remote types,
     /// including paths that go through a re-export or a type alias.
-    /// See [Self::unparsed_remote_crates] for how to find them.
+    /// See [Self::unparsed_crates] for how to find them.
     pub fn add_remote_crate_root(
         &mut self,
         name: &str,
@@ -113,14 +113,15 @@ impl Parser {
             .map_err(|e| anyhow::anyhow!("{e}"))
     }
 
-    /// Names of the crates that remote types are declared for, but that haven't been added
+    /// Names of the crates that haven't been added, but that are needed to resolve paths
     ///
+    /// These are the crates that remote types are declared for.
     /// Call this after adding all other crates.
     /// Call it again after adding crates with [Self::add_remote_crate_root],
     /// since those can re-export items from other crates.
-    pub fn unparsed_remote_crates(&mut self) -> anyhow::Result<BTreeSet<String>> {
+    pub fn unparsed_crates(&mut self) -> anyhow::Result<BTreeSet<String>> {
         self.ir
-            .unparsed_remote_crates()
+            .unparsed_crates()
             .map_err(|e| anyhow::anyhow!("{e}"))
     }
 

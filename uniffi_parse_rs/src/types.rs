@@ -250,7 +250,7 @@ impl<'ir> RPath<'ir> {
         cache: &mut LookupCache<'ir>,
         ty: &syn::Type,
     ) -> Result<Type> {
-        self._resolve_type(ir, cache, ty, &mut ResolveTypeContext::default())
+        self._resolve_type(ir, cache, ty, &mut ResolveTypeContext::new(self)?)
             .map_err(|e| e.context(self.file_id(), ty.span(), "while resolving type"))
     }
 
@@ -355,6 +355,37 @@ impl<'ir> RPath<'ir> {
         }
     }
 
+    /// Resolve the path of a type
+    ///
+    /// Paths to the original item of a remote type resolve to the remote type.
+    /// See [crate::remote_types::resolve_remote_items].
+    fn resolve_type_path(
+        &self,
+        ir: &'ir Ir,
+        cache: &mut LookupCache<'ir>,
+        path: &syn::Path,
+        context: &ResolveTypeContext,
+    ) -> Result<Self> {
+        let result = self.resolve(ir, cache, path, Namespace::Type);
+        let original_path = match &result {
+            Ok(resolved) if matches!(resolved.item()?, Item::NonUniffi(_, _)) => {
+                resolved.path_string()
+            }
+            Err(e) => match &e.kind {
+                NotFound(path) => path.clone(),
+                _ => return result,
+            },
+            _ => return result,
+        };
+        match ir
+            .remote_type_paths
+            .get(&(context.crate_name.clone(), original_path))
+        {
+            Some(remote_path) => self.resolve(ir, cache, remote_path, Namespace::Type),
+            None => result,
+        }
+    }
+
     fn _resolve_type(
         &self,
         ir: &'ir Ir,
@@ -391,7 +422,7 @@ impl<'ir> RPath<'ir> {
                 if ty_path.path.is_ident("Self") {
                     return Ok(Type::SelfTy);
                 }
-                let path_to_type = self.resolve(ir, cache, &ty_path.path, Namespace::Type)?;
+                let path_to_type = self.resolve_type_path(ir, cache, &ty_path.path, context)?;
                 // We can use `mem::take` to remove the generic_params and use them for this lookup.
                 // If we need to recurse another level, we want a new set of generic params anyways.
                 let generics = GenericArgs::new_with_context_params(
@@ -597,6 +628,10 @@ impl<'ir> RPath<'ir> {
 /// Context for `resolve_type` this tracks data needed for recursive calls via type aliases
 #[derive(Default)]
 struct ResolveTypeContext {
+    /// Crate that the type is resolved for.
+    ///
+    /// Used to look up remote types, each crate has its own.
+    crate_name: String,
     /// Paths that we've seen while resolving a type.
     ///
     /// Used to detect cycles between type aliases
@@ -606,6 +641,15 @@ struct ResolveTypeContext {
     /// This stores the generic parameters from the previous type aliases.
     /// For example, `T`, `E` from `type ResultAlias<T, E=Error> = Result<T, E>`
     generic_params: HashMap<Ident, Type>,
+}
+
+impl ResolveTypeContext {
+    fn new(path: &RPath<'_>) -> Result<Self> {
+        Ok(Self {
+            crate_name: path.crate_name()?,
+            ..Self::default()
+        })
+    }
 }
 
 pub struct GenericArgs<'a> {
@@ -736,7 +780,7 @@ impl<'a> GenericArgs<'a> {
                         ir,
                         cache,
                         default_ty,
-                        &mut ResolveTypeContext::default(),
+                        &mut ResolveTypeContext::new(generic_mod)?,
                     )?,
                 );
             } else {
@@ -1309,7 +1353,7 @@ pub mod tests {
 
         assert_eq!(
             run_resolve_type(&ir, &mut cache, "types", "dyn MyRecord"),
-            Err(ErrorKind::NotFound)
+            Err(ErrorKind::NotFound("MyRecord".into()))
         );
     }
 
@@ -1434,7 +1478,7 @@ pub mod tests {
                 "type_aliases::submod",
                 "super::FileResult2<RecordAlias>"
             ),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("RecordAlias".into())),
         );
         assert_eq!(
             run_resolve_type(&ir, &mut cache, "type_aliases", "FileResult3"),
@@ -1551,7 +1595,7 @@ pub mod tests {
                 "url::parser::Url",
                 None
             ),
-            Err(ErrorKind::NotFound)
+            Err(ErrorKind::NotFound("url::parser::Url".into()))
         );
         assert_eq!(
             run_resolve_uniffi_meta_type(
@@ -1660,29 +1704,37 @@ pub mod tests {
             run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types2::consumer", "Host", None),
             Ok(host.clone())
         );
-        // Both crates declared a remote type for `remote_lib::Shared`.
-        // The modules with the declarations use their own remote type.
-        for module in ["remote_types::parsed", "remote_types2::shared"] {
+        // Both crates declared a remote type for `remote_lib::Shared`, each one uses its own
+        for (crate_name, module) in [
+            ("remote_types", "remote_types::parsed"),
+            ("remote_types2", "remote_types2::shared"),
+        ] {
             assert_eq!(
-                run_resolve_uniffi_meta_type(&ir, &mut cache, module, "Shared", None),
+                run_resolve_uniffi_meta_type(
+                    &ir,
+                    &mut cache,
+                    &format!("{crate_name}::consumer"),
+                    "remote_lib::Shared",
+                    None
+                ),
                 Ok(uniffi_meta::Type::Object {
                     module_path: module.into(),
                     name: "Shared".into(),
                     imp: ObjectImpl::Struct,
                 }),
-                "{module}"
+                "{crate_name}"
             );
         }
-        // The path to the original item is ambiguous everywhere else
+        // `remote_types2` didn't declare a remote type for this one
         assert_eq!(
             run_resolve_uniffi_meta_type(
                 &ir,
                 &mut cache,
-                "remote_types::consumer",
-                "remote_lib::Shared",
+                "remote_types2::consumer",
+                "remote_lib::Config",
                 None
             ),
-            Err(ErrorKind::NameConflict)
+            Err(ErrorKind::InvalidType)
         );
         // The parser can't find this item in `remote_lib`,
         // so it also needs the path from the declaration
