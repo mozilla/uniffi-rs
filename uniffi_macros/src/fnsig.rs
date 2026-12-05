@@ -226,25 +226,25 @@ impl FnSignature {
 
     /// Call a Rust function from a [Self::lift_closure] success.
     ///
-    /// This takes an Ok value returned by `lift_closure` with the name `uniffi_args` and generates
+    /// This takes an Ok value returned by `lift_closure` with the name `args` and generates
     /// a series of parameters to pass to the Rust function.
     pub fn rust_call_params(&self, self_lift: bool) -> TokenStream {
-        let uniffi_args = Ident::new("uniffi_args", Span::mixed_site());
+        let args = Ident::new("args", Span::mixed_site());
         let start_idx = if self_lift { 1 } else { 0 };
-        let args = self.args.iter().enumerate().map(|(i, arg)| {
+        let call_args = self.args.iter().enumerate().map(|(i, arg)| {
             let idx = syn::Index::from(i + start_idx);
             let ty = &arg.ty;
             match &arg.ref_type {
-                None => quote! { #uniffi_args.#idx },
+                None => quote! { #args.#idx },
                 Some(ref_type) if arg.pass_by.is_mut_ref() => quote! {
-                    <#ty as ::std::borrow::BorrowMut<#ref_type>>::borrow_mut(&mut #uniffi_args.#idx)
+                    <#ty as ::std::borrow::BorrowMut<#ref_type>>::borrow_mut(&mut #args.#idx)
                 },
                 Some(ref_type) => quote! {
-                    <#ty as ::std::borrow::Borrow<#ref_type>>::borrow(&#uniffi_args.#idx)
+                    <#ty as ::std::borrow::Borrow<#ref_type>>::borrow(&#args.#idx)
                 },
             }
         });
-        quote! { #(#args),* }
+        quote! { #(#call_args),* }
     }
 
     pub fn require_receiver(&self) -> syn::Result<ReceiverArg> {

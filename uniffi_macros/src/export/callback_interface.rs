@@ -244,34 +244,33 @@ fn gen_method_impl(sig: &FnSignature, vtable_cell: &Ident) -> syn::Result<TokenS
     let vtable = Ident::new("vtable", Span::mixed_site());
 
     if !is_async {
-        let uniffi_call_status = Ident::new("uniffi_call_status", Span::mixed_site());
-        let uniffi_return_value = Ident::new("uniffi_return_value", Span::mixed_site());
+        let call_status = Ident::new("call_status", Span::mixed_site());
+        let return_value = Ident::new("return_value", Span::mixed_site());
         Ok(quote! {
             fn #ident(#self_param, #(#params),*) -> #return_ty {
                 let #vtable = #vtable_cell.get();
-                let mut #uniffi_call_status: ::uniffi::RustCallStatus = ::std::default::Default::default();
-                let mut #uniffi_return_value: #lift_return_type = ::uniffi::FfiDefault::ffi_default();
-                (#vtable.#ident)(self.handle, #(#lower_exprs,)* &mut #uniffi_return_value, &mut #uniffi_call_status);
-                #lift_foreign_return(#uniffi_return_value, #uniffi_call_status)
+                let mut #call_status: ::uniffi::RustCallStatus = ::std::default::Default::default();
+                let mut #return_value: #lift_return_type = ::uniffi::FfiDefault::ffi_default();
+                (#vtable.#ident)(self.handle, #(#lower_exprs,)* &mut #return_value, &mut #call_status);
+                #lift_foreign_return(#return_value, #call_status)
             }
         })
     } else {
-        let uniffi_future_callback = Ident::new("uniffi_future_callback", Span::mixed_site());
-        let uniffi_future_callback_data =
-            Ident::new("uniffi_future_callback_data", Span::mixed_site());
-        let uniffi_foreign_future_dropped_callback =
-            Ident::new("uniffi_foreign_future_dropped_callback", Span::mixed_site());
+        let future_callback = Ident::new("future_callback", Span::mixed_site());
+        let future_callback_data = Ident::new("future_callback_data", Span::mixed_site());
+        let foreign_future_dropped_callback =
+            Ident::new("foreign_future_dropped_callback", Span::mixed_site());
         Ok(quote! {
             async fn #ident(#self_param, #(#params),*) -> #return_ty {
                 let #vtable = #vtable_cell.get();
                 ::uniffi::foreign_async_call::<_, #return_ty, crate::UniFfiTag>(
-                    move |#uniffi_future_callback, #uniffi_future_callback_data, #uniffi_foreign_future_dropped_callback| {
+                    move |#future_callback, #future_callback_data, #foreign_future_dropped_callback| {
                         (#vtable.#ident)(
                             self.handle,
                             #(#lower_exprs,)*
-                            #uniffi_future_callback,
-                            #uniffi_future_callback_data,
-                            #uniffi_foreign_future_dropped_callback
+                            #future_callback,
+                            #future_callback_data,
+                            #foreign_future_dropped_callback
                         );
                 }).await
             }
