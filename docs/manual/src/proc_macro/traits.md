@@ -4,9 +4,9 @@ Traits can be exported with the `uniffi::export()` macro.
 
 ```rust
 #[uniffi::export]
-pub trait Person {
-    fn name() -> String;
-    fn age() -> u32;
+pub trait Person: Send + Sync {
+    fn name(&self) -> String;
+    fn age(&self) -> u32;
 }
 ```
 
@@ -34,9 +34,9 @@ the bindings can implement an object and it's able to be used with functions, Re
 
 ```rust
 #[uniffi::export(rust, foreign)]
-pub trait Person {
-    fn name() -> String;
-    fn age() -> u32;
+pub trait Person: Send + Sync {
+    fn name(&self) -> String;
+    fn age(&self) -> u32;
 }
 ```
 
@@ -59,8 +59,8 @@ If you really do want to use them from proc-macros, use `#[uniffi::export(callba
 ```rust
 #[uniffi::export(callback_interface)]
 pub trait Person {
-    fn name() -> String;
-    fn age() -> u32;
+    fn name(&self) -> String;
+    fn age(&self) -> u32;
 }
 ```
 

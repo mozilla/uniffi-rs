@@ -44,3 +44,18 @@ cfg_select_renamed! {
         }
     }
 }
+
+cfg_select! {
+    false => {
+        #[derive(uniffi::Record)]
+        pub struct BoolRecordFalse;
+    }
+    all(true, not(false)) => {
+        #[derive(uniffi::Record)]
+        pub struct BoolRecordTrue;
+    }
+    _ => {
+        #[derive(uniffi::Record)]
+        pub struct BoolRecordElse;
+    }
+}

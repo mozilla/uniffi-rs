@@ -154,6 +154,32 @@ pub fn map_callable(
 
     let arguments = map_arguments(input.arguments, &mut allocator, context)?;
 
+    let mut parameter_slots = ffi_types::jvm_parameter_slots(
+        receiver
+            .iter()
+            .chain(&arguments)
+            .flat_map(|a| a.ffi_args())
+            .map(|ffi_arg| &ffi_arg.ty),
+    );
+    if matches!(kind, CallableKind::VTableMethod { .. }) {
+        // Async callback methods input a oneshot handle.
+        // Sync callback methods input a return pointer, unless they return a primitive value or
+        // nothing and can't throw.
+        let has_return_pointer =
+            matches!(return_ffi, ReturnFfi::Deconstruct { .. }) || throws_type.is_some();
+        if input.async_data.is_some() || has_return_pointer {
+            parameter_slots += FfiType::Int64.jvm_parameter_slots();
+        }
+    }
+    // In the future, we could handle this by passing all arguments in a single FFI buffer, as if
+    // they were the fields of one large record.
+    if parameter_slots > ffi_types::MAX_JVM_PARAMETER_SLOTS {
+        bail!(
+            "{fully_qualified_name_rs} needs {parameter_slots} JVM parameter slots for its arguments, the maximum is {}",
+            ffi_types::MAX_JVM_PARAMETER_SLOTS,
+        );
+    }
+
     Ok(Callable {
         fully_qualified_name_rs,
         kind,
