@@ -1619,20 +1619,17 @@ pub mod tests {
                 builtin: Box::new(uniffi_meta::Type::UInt64),
             })
         );
-        assert_eq!(
-            run_resolve_uniffi_meta_type(
-                &ir,
-                &mut cache,
-                "remote_types::consumer",
-                "serde_json::Value",
-                None
-            ),
-            Ok(uniffi_meta::Type::Custom {
-                module_path: "remote_types::remote".into(),
-                name: "Json".into(),
-                builtin: Box::new(uniffi_meta::Type::String),
-            })
-        );
+        for ty in ["serde_json::Value", "json::Value"] {
+            assert_eq!(
+                run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types::consumer", ty, None),
+                Ok(uniffi_meta::Type::Custom {
+                    module_path: "remote_types::remote".into(),
+                    name: "Json".into(),
+                    builtin: Box::new(uniffi_meta::Type::String),
+                }),
+                "{ty}"
+            );
+        }
     }
 
     #[test]
@@ -1751,6 +1748,32 @@ pub mod tests {
                 name: "Gated".into(),
                 imp: ObjectImpl::Struct,
             })
+        );
+        // The same goes for an item in a module that the parser can't find
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "remote_lib::gated::GatedInModule",
+                None
+            ),
+            Ok(uniffi_meta::Type::Object {
+                module_path: "remote_types::parsed".into(),
+                name: "GatedInModule".into(),
+                imp: ObjectImpl::Struct,
+            })
+        );
+        // A different item in that module
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "remote_lib::gated::GatedOther",
+                None
+            ),
+            Err(ErrorKind::NotFound("remote_lib::gated::GatedOther".into()))
         );
         // We didn't parse `anyhow`, so this one still needs the path from the declaration
         assert_eq!(

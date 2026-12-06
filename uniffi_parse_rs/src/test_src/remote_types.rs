@@ -51,6 +51,11 @@ pub mod parsed {
     #[uniffi::remote(Object)]
     pub struct Gated;
 
+    use remote_lib::gated::GatedInModule;
+
+    #[uniffi::remote(Object)]
+    pub struct GatedInModule;
+
     #[uniffi::remote(Record)]
     pub struct Config {
         pub name: String,
@@ -68,6 +73,8 @@ pub mod parsed {
 pub mod consumer {
     // Refers to the remote type by the path of the original item
     use url::Url;
+    // Paths through an imported crate or module work as well
+    use serde_json as json;
 
     #[uniffi::export]
     pub fn parse_url(url: Url) -> Url {

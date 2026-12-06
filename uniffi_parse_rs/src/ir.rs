@@ -271,10 +271,7 @@ impl Ir {
         loop {
             let mut added_crate = false;
             for crate_name in ir.unparsed_crates().unwrap() {
-                let ident = format_ident!("{crate_name}");
-                if remote_sources.contains(&crate_name.as_str())
-                    && !ir.crate_roots.contains_key(&ident)
-                {
+                if remote_sources.contains(&crate_name.as_str()) {
                     ir.add_remote_crate_root(
                         &crate_name,
                         &camino::Utf8PathBuf::from(format!("src/test_src/{crate_name}.rs")),

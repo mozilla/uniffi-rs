@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap},
     fs,
 };
 
@@ -87,13 +87,9 @@ impl BindgenLoader {
             // Also parse the crates that remote types are declared for,
             // this lets us resolve paths to their items.
             // Use a loop, since the crates we add can re-export items from other crates.
-            let mut seen = HashSet::new();
             loop {
                 let mut added_crate = false;
                 for crate_name in parser.unparsed_crates()? {
-                    if !seen.insert(crate_name.clone()) {
-                        continue;
-                    }
                     if let Some(source) = self
                         .bindgen_paths
                         .get_remote_source_crate(source_crate, &crate_name)

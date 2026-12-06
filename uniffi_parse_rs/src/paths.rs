@@ -227,20 +227,17 @@ impl<'ir> RPath<'ir> {
                     return self
                         .resolve_global_path(ir, cache, path, namespace)
                         .map_err(|mut global_error| {
-                            // If the path is an ident that a `use` statement imports,
-                            // then the path that wasn't found is the one from the `use` statement.
-                            if let NotFound(use_path) = e.kind {
-                                if path.segments.len() == 1
-                                    && use_path != local_path
-                                    && global_error.is_not_found()
-                                {
-                                    global_error.kind = NotFound(use_path);
+                            // If a `use` statement imports the first segment,
+                            // then the path that wasn't found goes through that `use` statement.
+                            if let NotFound(use_path) = &e.kind {
+                                if *use_path != local_path && global_error.is_not_found() {
+                                    global_error.kind = add_remaining_segments(e, path, i).kind;
                                 }
                             }
                             global_error
                         });
                 }
-                Err(e) => return Err(e),
+                Err(e) => return Err(add_remaining_segments(e, path, i)),
             }
         }
         trace!("  resolved: {}", current_path.path_string());
@@ -292,7 +289,10 @@ impl<'ir> RPath<'ir> {
                     } else {
                         namespace
                     };
-                    rpath = rpath.child(ir, cache, &seg.ident, child_namespace)?.path;
+                    rpath = rpath
+                        .child(ir, cache, &seg.ident, child_namespace)
+                        .map_err(|e| add_remaining_segments(e, path, i))?
+                        .path;
                 }
                 trace!("  resolved: {}", rpath.path_string());
                 Ok(rpath)
@@ -774,6 +774,18 @@ pub struct LookupCache<'ir> {
     pub public_paths: HashMap<String, Result<ItemNames>>,
 }
 
+/// Add the segments after `index` to a `NotFound` error for the segment at `index`
+///
+/// This makes the error store the whole path that wasn't found.
+fn add_remaining_segments(mut e: Error, path: &Path, index: usize) -> Error {
+    if let NotFound(not_found) = &mut e.kind {
+        for seg in path.segments.iter().skip(index + 1) {
+            not_found.push_str(&format!("::{}", seg.ident.unraw()));
+        }
+    }
+    e
+}
+
 /// Format a path as a string, without generic arguments
 pub fn path_string(path: &Path) -> String {
     path.segments
@@ -967,7 +979,7 @@ pub mod tests {
                 "paths::mod1",
                 "super::missing_mod::MyRecord"
             ),
-            Err(ErrorKind::NotFound("paths::missing_mod".into())),
+            Err(ErrorKind::NotFound("paths::missing_mod::MyRecord".into())),
         );
 
         // Super should fail when used in the top-level module
@@ -1007,7 +1019,7 @@ pub mod tests {
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "paths::mod1", "self::missing::MyRecord"),
-            Err(ErrorKind::NotFound("paths::mod1::missing".into())),
+            Err(ErrorKind::NotFound("paths::mod1::missing::MyRecord".into())),
         );
 
         // Named import through `self::` (`use self::inner::SelfUseRecord as ...` in mod6)
