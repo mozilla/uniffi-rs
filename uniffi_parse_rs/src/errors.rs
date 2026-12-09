@@ -47,6 +47,8 @@ pub enum ErrorKind {
     TraitWithoutDyn,
     #[error("Expected trait")]
     ExpectedTrait,
+    #[error("Expected remote type")]
+    ExpectedRemoteType,
     #[error("Invalid custom type")]
     InvalidCustomType,
     #[error("Invalid bridge type")]
@@ -63,8 +65,9 @@ pub enum ErrorKind {
     InvalidGenericArgLength { expected: usize },
     #[error("Cycle detected")]
     CycleDetected,
+    /// Stores the path that wasn't found
     #[error("Unknown item")]
-    NotFound,
+    NotFound(String),
     #[error("Failed to add UDL metadata {0}")]
     AddUdlMetadataError(String),
     #[error("Multiple UDL includes: {0:?}")]
@@ -152,7 +155,7 @@ impl Error {
     }
 
     pub fn is_not_found(&self) -> bool {
-        matches!(self.kind, ErrorKind::NotFound)
+        matches!(self.kind, ErrorKind::NotFound(_))
     }
 
     pub fn is_cycle_detected(&self) -> bool {
@@ -194,7 +197,7 @@ impl Error {
 
     pub fn notes(&self) -> Vec<String> {
         match self.kind {
-            ErrorKind::NotFound => {
+            ErrorKind::NotFound(_) => {
                 vec![
                     "Do you need to add a UniFFI derive or uniffi::export?".into(),
                     "Does the item come from a non-UniFFI crate?".into(),
@@ -245,7 +248,7 @@ impl fmt::Display for Error {
 
 #[cfg(test)]
 mod tests {
-    use crate::Ir;
+    use crate::{CompileEnv, Ir};
 
     #[test]
     fn test_invalid_type() {
@@ -266,5 +269,19 @@ mod tests {
         let ir = Ir::new_for_test(&["error_through_type_alias"]);
         let expected = expect_test::expect_file!["./expect/error_through_type_alias.txt"];
         expected.assert_eq(&format!("{:#?}", ir.into_metadata_group_map().unwrap_err()));
+    }
+
+    #[test]
+    fn test_invalid_use_remote_type() {
+        // `Ir::new_for_test` expects `resolve_items` to work, which is where this error comes from
+        let mut ir = Ir::new();
+        ir.add_crate_root(
+            "invalid_use_remote_type",
+            "src/test_src/invalid_use_remote_type.rs".into(),
+            CompileEnv::new_for_test(),
+        )
+        .unwrap();
+        let expected = expect_test::expect_file!["./expect/invalid_use_remote_type.txt"];
+        expected.assert_eq(&format!("{:#?}", ir.resolve_items().unwrap_err()));
     }
 }

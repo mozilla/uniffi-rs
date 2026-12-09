@@ -6,13 +6,14 @@ use std::collections::{BTreeSet, HashMap};
 
 use camino::Utf8Path;
 use quote::format_ident;
-use syn::{ext::IdentExt, Ident};
+use syn::{ext::IdentExt, Ident, Path};
 use uniffi_meta::MetadataGroup;
 
 use crate::{
     cfg_select::resolve_cfg_select_macros, items::resolve_simple_items,
-    macros::resolve_uniffi_macros, paths::LookupCache, trait_impls::resolve_trait_items,
-    CompileEnv, Error, ErrorKind::*, Item, MetadataGroupMap, Module, RPath, Result,
+    macros::resolve_uniffi_macros, paths::LookupCache, remote_types::resolve_remote_items,
+    trait_impls::resolve_trait_items, CompileEnv, Error, ErrorKind::*, Item, MetadataGroupMap,
+    Module, RPath, Result,
 };
 
 /// Intermediate representation of the interface
@@ -22,6 +23,14 @@ use crate::{
 #[derive(Default)]
 pub struct Ir {
     pub crate_roots: HashMap<Ident, CrateRoot>,
+    /// Maps `(crate_name, original_path)` to the path of a remote type
+    ///
+    /// `original_path` is the path of the item that the remote type was declared for.
+    /// Each crate has its own entries, since more than one crate can declare a remote type for
+    /// the same item.
+    pub remote_type_paths: HashMap<(String, String), Path>,
+    /// Crates that we haven't parsed, but that we need to resolve paths
+    pub unparsed_crates: BTreeSet<String>,
 }
 
 pub struct CrateRoot {
@@ -31,13 +40,13 @@ pub struct CrateRoot {
     /// That type wants to store a `Vec<&Item>` for each component of the path.
     module: Item,
     pub compile_env: CompileEnv,
+    /// Was this crate only parsed to resolve paths to the items that remote types are declared for?
+    pub remote: bool,
 }
 
 impl Ir {
     pub fn new() -> Self {
-        Self {
-            crate_roots: HashMap::new(),
-        }
+        Self::default()
     }
 
     /// Add a new crate to the IR
@@ -47,6 +56,44 @@ impl Ir {
         file_path: &Utf8Path,
         compile_env: CompileEnv,
     ) -> Result<()> {
+        self._add_crate_root(crate_name, file_path, compile_env, false)
+    }
+
+    /// Add a crate that a remote type is declared for
+    ///
+    /// We parse these crates so that we can resolve paths to their items.
+    /// They don't get any metadata of their own.
+    pub fn add_remote_crate_root(
+        &mut self,
+        crate_name: &str,
+        file_path: &Utf8Path,
+        compile_env: CompileEnv,
+    ) -> Result<()> {
+        self._add_crate_root(crate_name, file_path, compile_env, true)
+    }
+
+    /// Names of the crates that we haven't parsed, but that we need to resolve paths
+    ///
+    /// These are the crates that remote types are declared for.
+    /// This resolves items to find them.
+    /// Call it again after adding crates, since those can re-export items from other crates.
+    pub fn unparsed_crates(&mut self) -> Result<BTreeSet<String>> {
+        self.resolve_items()?;
+        Ok(self
+            .unparsed_crates
+            .iter()
+            .filter(|name| !self.crate_roots.keys().any(|ident| ident == name))
+            .cloned()
+            .collect())
+    }
+
+    fn _add_crate_root(
+        &mut self,
+        crate_name: &str,
+        file_path: &Utf8Path,
+        compile_env: CompileEnv,
+        remote: bool,
+    ) -> Result<()> {
         let crate_name = crate_name.replace("-", "_");
         let ident = format_ident!("{crate_name}");
         let module = Module::new_crate_root(ident.clone(), file_path, &compile_env)?;
@@ -55,6 +102,7 @@ impl Ir {
             CrateRoot {
                 module: Item::Module(module),
                 compile_env,
+                remote,
             },
         );
         Ok(())
@@ -85,7 +133,11 @@ impl Ir {
 
     pub fn into_metadata_group_map(self) -> Result<MetadataGroupMap> {
         let mut cache = LookupCache::default();
-        self.crate_roots_and_paths()
+        self.crate_roots
+            .values()
+            // We only parsed these crates to resolve paths
+            .filter(|crate_root| !crate_root.remote)
+            .map(|crate_root| (RPath::new(&crate_root.module), crate_root.module()))
             .map(|(mut module_path, module)| {
                 let mut group = MetadataGroup {
                     namespace: uniffi_meta::NamespaceMetadata {
@@ -104,6 +156,9 @@ impl Ir {
     /// Resolve syn items into `Item` instances and add them to the IR
     ///
     /// This needs to run after adding all crates parsing, since it requires looking up module paths.
+    ///
+    /// This can run multiple times, for example [Self::unparsed_crates] calls it before
+    /// more crates are added.  Each call only resolves the syn items that are still unresolved.
     pub fn resolve_items(&mut self) -> Result<()> {
         // cfg_select! macros first, since they can generate other items
         resolve_cfg_select_macros(self)?;
@@ -113,6 +168,8 @@ impl Ir {
         //
         // We need to lookup the Rust type for `custom_type!` calls, which is handled by `resolve_simple_items`
         resolve_uniffi_macros(self)?;
+        // Remote types next, now that we know all of them
+        resolve_remote_items(self)?;
         // Last is trait impls
         //
         // We need to look up which type the trait was implemented for,
@@ -202,6 +259,31 @@ impl Ir {
             .unwrap();
         }
         ir.resolve_items().expect("resolve_items failed");
+        ir
+    }
+
+    /// Like `new_for_test`, but also adds the crates from `remote_sources`
+    /// that remote types are declared for.
+    #[cfg(test)]
+    pub fn new_for_test_with_remote_crates(test_sources: &[&str], remote_sources: &[&str]) -> Self {
+        let mut ir = Self::new_for_test(test_sources);
+        loop {
+            let mut added_crate = false;
+            for crate_name in ir.unparsed_crates().unwrap() {
+                if remote_sources.contains(&crate_name.as_str()) {
+                    ir.add_remote_crate_root(
+                        &crate_name,
+                        &camino::Utf8PathBuf::from(format!("src/test_src/{crate_name}.rs")),
+                        CompileEnv::new_for_test(),
+                    )
+                    .unwrap();
+                    added_crate = true;
+                }
+            }
+            if !added_crate {
+                break;
+            }
+        }
         ir
     }
 }

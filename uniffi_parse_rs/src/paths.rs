@@ -10,7 +10,7 @@ use core::fmt;
 use std::collections::{HashMap, HashSet};
 
 use proc_macro2::Span;
-use syn::{ext::IdentExt, spanned::Spanned, Ident, Path};
+use syn::{ext::IdentExt, spanned::Spanned, Ident, Path, PathSegment};
 
 use crate::{
     files::FileId, BuiltinItem, Error, ErrorKind::*, Ir, Item, ItemNames, Module, Result, UseGlob,
@@ -87,6 +87,10 @@ impl<'ir> RPath<'ir> {
         self.crate_root()?.module()
     }
 
+    pub fn crate_name(&self) -> Result<String> {
+        Ok(self.crate_root_module()?.ident.unraw().to_string())
+    }
+
     pub fn append_child(&self, item: &'ir Item) -> Self {
         Self {
             items: Vec::from_iter(self.items.iter().cloned().chain([item])),
@@ -102,6 +106,11 @@ impl<'ir> RPath<'ir> {
                 _ => None,
             })
             .ok_or(Error::internal("Path::module: no modules found"))
+    }
+
+    // Path string for a child of this path, whether it exists or not
+    fn child_path_string(&self, ident: &Ident) -> String {
+        format!("{}::{}", self.path_string(), ident.unraw())
     }
 
     pub fn file_id(&self) -> FileId {
@@ -192,7 +201,11 @@ impl<'ir> RPath<'ir> {
 
         let mut current_path = self.clone();
         if path.segments.is_empty() {
-            return Err(Error::new(self.file_id(), path.span(), NotFound));
+            return Err(Error::new(
+                self.file_id(),
+                path.span(),
+                NotFound(path_string(path)),
+            ));
         }
         for (i, seg) in path.segments.iter().enumerate() {
             // Use the type namespace for all items except the last,
@@ -212,9 +225,30 @@ impl<'ir> RPath<'ir> {
                 // For the first segment only, try falling back to a global lookup on lookup errors
                 Err(e) if i == 0 && e.is_not_found() => {
                     trace!("  PathError::NotFound, try global lookup");
-                    return self.resolve_global_path(ir, cache, path, namespace);
+                    let local_path = current_path.child_path_string(&seg.ident);
+                    return self
+                        .resolve_global_path(ir, cache, path, namespace)
+                        .map_err(|mut global_error| {
+                            // If a `use` statement imports the first segment,
+                            // then the path that wasn't found goes through that `use` statement.
+                            if let (NotFound(use_path), NotFound(global_path)) =
+                                (&e.kind, &mut global_error.kind)
+                            {
+                                if *use_path != local_path {
+                                    *global_path =
+                                        append_segments(use_path, path.segments.iter().skip(1));
+                                }
+                            }
+                            global_error
+                        });
                 }
-                Err(e) => return Err(e),
+                Err(mut e) => {
+                    // Store the whole path that wasn't found, not only the part up to `seg`
+                    if let NotFound(not_found) = &mut e.kind {
+                        *not_found = append_segments(not_found, path.segments.iter().skip(i + 1));
+                    }
+                    return Err(e);
+                }
             }
         }
         trace!("  resolved: {}", current_path.path_string());
@@ -230,7 +264,11 @@ impl<'ir> RPath<'ir> {
     ) -> Result<Self> {
         trace!("Path::resolve_global_path {}", quote::quote! { #path });
         if path.segments.is_empty() {
-            return Err(Error::new(self.file_id(), path.span(), NotFound));
+            return Err(Error::new(
+                self.file_id(),
+                path.span(),
+                NotFound(path_string(path)),
+            ));
         }
 
         let first_ident = &path.segments.first().unwrap().ident;
@@ -262,7 +300,17 @@ impl<'ir> RPath<'ir> {
                     } else {
                         namespace
                     };
-                    rpath = rpath.child(ir, cache, &seg.ident, child_namespace)?.path;
+                    rpath = match rpath.child(ir, cache, &seg.ident, child_namespace) {
+                        Ok(child_item) => child_item.path,
+                        Err(mut e) => {
+                            // Store the whole path that wasn't found, not only the part up to `seg`
+                            if let NotFound(not_found) = &mut e.kind {
+                                *not_found =
+                                    append_segments(not_found, path.segments.iter().skip(i + 1));
+                            }
+                            return Err(e);
+                        }
+                    };
                 }
                 trace!("  resolved: {}", rpath.path_string());
                 Ok(rpath)
@@ -274,7 +322,11 @@ impl<'ir> RPath<'ir> {
                 }
                 None => {
                     trace!("  not found");
-                    Err(Error::new(self.file_id(), path.span(), NotFound))
+                    Err(Error::new(
+                        self.file_id(),
+                        path.span(),
+                        NotFound(path_string(path)),
+                    ))
                 }
             },
         }
@@ -320,7 +372,11 @@ impl<'ir> RPath<'ir> {
 
         let Item::Module(module) = self.item()? else {
             // We currently assume non-module items have no child items
-            return Err(Error::new(self.file_id(), ident.span(), NotFound));
+            return Err(Error::new(
+                self.file_id(),
+                ident.span(),
+                NotFound(self.child_path_string(ident)),
+            ));
         };
         let key = (module.id, ident.clone(), namespace);
         if cache.children_resolving.contains(&key) {
@@ -356,9 +412,16 @@ impl<'ir> RPath<'ir> {
             return Ok(child);
         }
         let mut use_globs = vec![];
-        if let Some(child) =
-            self.child_item_or_non_glob_use(ir, cache, module, &ident, &mut use_globs, namespace)?
-        {
+        let mut use_not_found = None;
+        if let Some(child) = self.child_item_or_non_glob_use(
+            ir,
+            cache,
+            module,
+            &ident,
+            &mut use_globs,
+            &mut use_not_found,
+            namespace,
+        )? {
             return Ok(child);
         }
         if let Some(child) = self.child_glob_use(ir, cache, &ident, use_globs, namespace)? {
@@ -370,7 +433,11 @@ impl<'ir> RPath<'ir> {
                 vis: Visibility::Public,
             });
         }
-        Err(Error::new(self.file_id(), ident.span(), NotFound))
+        Err(Error::new(
+            self.file_id(),
+            ident.span(),
+            NotFound(use_not_found.unwrap_or_else(|| self.child_path_string(&ident))),
+        ))
     }
 
     /// Try to find a UDL item for [Self::child]
@@ -431,7 +498,9 @@ impl<'ir> RPath<'ir> {
 
     // Try to find a module child or an item from a non-glob use statement for [Self::child]
     //
-    // While we're looking for these items, we also push any use glob's we see to `use_globs`
+    // While we're looking for these items, we also push any use glob's we see to `use_globs`.
+    // If a use statement for `ident` wasn't found, then `use_not_found` is set to its path.
+    #[allow(clippy::too_many_arguments)]
     fn child_item_or_non_glob_use(
         &self,
         ir: &'ir Ir,
@@ -439,6 +508,7 @@ impl<'ir> RPath<'ir> {
         module: &'ir Module,
         ident: &Ident,
         use_globs: &mut Vec<&'ir UseGlob>,
+        use_not_found: &mut Option<String>,
         namespace: Namespace,
     ) -> Result<Option<ChildItem<'ir>>> {
         enum FoundItem<'ir> {
@@ -478,7 +548,12 @@ impl<'ir> RPath<'ir> {
                             Ok(p) => p,
                             // ignore not found errors and cycle errors, maybe we need to do a
                             // global lookup.
-                            Err(e) if e.is_not_found() || e.is_cycle_detected() => continue,
+                            Err(e) if e.is_not_found() || e.is_cycle_detected() => {
+                                if let NotFound(path) = e.kind {
+                                    *use_not_found = Some(path);
+                                }
+                                continue;
+                            }
                             Err(e) => {
                                 return Err(e.context(
                                     self.file_id(),
@@ -717,13 +792,27 @@ pub struct LookupCache<'ir> {
     pub public_paths: HashMap<String, Result<ItemNames>>,
 }
 
-fn get_builtin_item(path: &Path) -> Option<&'static Item> {
-    let path = path
-        .segments
+/// Append path segments to a path string
+fn append_segments<'a>(
+    path_string: &str,
+    segments: impl Iterator<Item = &'a PathSegment>,
+) -> String {
+    segments.fold(path_string.to_string(), |path_string, seg| {
+        format!("{path_string}::{}", seg.ident.unraw())
+    })
+}
+
+/// Format a path as a string, without generic arguments
+pub fn path_string(path: &Path) -> String {
+    path.segments
         .iter()
         .map(|seg| seg.ident.unraw().to_string())
         .collect::<Vec<_>>()
-        .join("::");
+        .join("::")
+}
+
+fn get_builtin_item(path: &Path) -> Option<&'static Item> {
+    let path = path_string(path);
 
     match path.as_str() {
         "std::primitive::unit" | "core::primitive::unit" => {
@@ -881,7 +970,7 @@ pub mod tests {
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "paths::mod1", "missing_mod::MyRecord"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("missing_mod::MyRecord".into())),
         );
     }
 
@@ -910,7 +999,7 @@ pub mod tests {
                 "paths::mod1",
                 "super::missing_mod::MyRecord"
             ),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("paths::missing_mod::MyRecord".into())),
         );
 
         // Super should fail when used in the top-level module
@@ -950,7 +1039,7 @@ pub mod tests {
         );
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "paths::mod1", "self::missing::MyRecord"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("paths::mod1::missing::MyRecord".into())),
         );
 
         // Named import through `self::` (`use self::inner::SelfUseRecord as ...` in mod6)
@@ -1082,7 +1171,9 @@ pub mod tests {
 
         assert_eq!(
             run_resolve_item(&ir, &mut cache, "paths::mod1", "CircularUseImport"),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound(
+                "paths::mod1::mod2::mod3::CircularUseImport".into()
+            )),
         );
     }
 

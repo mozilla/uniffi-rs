@@ -177,6 +177,17 @@ impl Item {
         }
     }
 
+    /// Is this a remote type declaration?
+    pub fn is_remote_type(&self) -> bool {
+        match self {
+            Item::Record(rec) => rec.attrs.remote,
+            Item::Enum(en) => en.attrs.remote,
+            Item::Object(o) => o.attrs.remote,
+            Item::CustomType(c) => c.macro_call.remote,
+            _ => false,
+        }
+    }
+
     /// Check if two refs point to the same item
     pub fn is(&self, other: &Self) -> bool {
         std::ptr::eq(self, other)
