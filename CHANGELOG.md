@@ -9,6 +9,8 @@
 [All changes in [[UnreleasedUniFFIVersion]]](https://github.com/mozilla/uniffi-rs/compare/v0.33.0...HEAD).
 
 ### What's Fixed
+- `[bindings.<language>.rename]` is now applied to the return type of constructors as well. 
+  Previously the field kept referring to the pre-rename name, referencing a nonexistent class.
 - A panic while dropping an async future is now caught, like other panics at the FFI boundary.
   Previously, it aborted the process.
 - A panic payload that panics when it's dropped no longer aborts the process if the payload of that

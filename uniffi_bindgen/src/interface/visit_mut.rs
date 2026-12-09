@@ -105,6 +105,7 @@ impl ComponentInterface {
 
             for constructor in object.constructors.iter_mut() {
                 visitor.visit_constructor(&object_name, constructor);
+                visitor.visit_type(&mut constructor.self_type);
 
                 for argument in constructor.arguments.iter_mut() {
                     visitor.visit_argument(argument);
