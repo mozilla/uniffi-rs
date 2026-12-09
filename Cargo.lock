@@ -2324,6 +2324,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "uniffi-fixture-serialization"
+version = "0.22.0"
+dependencies = [
+ "uniffi",
+]
+
+[[package]]
 name = "uniffi-fixture-simple-fns"
 version = "0.22.0"
 dependencies = [
@@ -2341,13 +2348,6 @@ dependencies = [
 
 [[package]]
 name = "uniffi-fixture-struct-default-values"
-version = "0.22.0"
-dependencies = [
- "uniffi",
-]
-
-[[package]]
-name = "uniffi-fixture-swift-codable"
 version = "0.22.0"
 dependencies = [
  "uniffi",
