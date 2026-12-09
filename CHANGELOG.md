@@ -8,6 +8,11 @@
 
 [All changes in [[UnreleasedUniFFIVersion]]](https://github.com/mozilla/uniffi-rs/compare/v0.33.0...HEAD).
 
+### What's New
+- Swift: the new `codable_types` option makes selected records, enums and errors conform to
+  `Codable` without enabling `generate_codable_conformance` for every type. Types they reference
+  are included automatically.
+
 ### What's Fixed
 - A panic while dropping an async future is now caught, like other panics at the FFI boundary.
   Previously, it aborted the process.

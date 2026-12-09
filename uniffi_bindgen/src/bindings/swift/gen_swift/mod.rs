@@ -179,6 +179,8 @@ pub struct Config {
     generate_case_iterable_conformance: Option<bool>,
     generate_codable_conformance: Option<bool>,
     #[serde(default)]
+    codable_types: HashSet<String>,
+    #[serde(default)]
     custom_types: HashMap<String, CustomTypeConfig>,
     #[serde(default)]
     link_frameworks: Vec<String>,
@@ -292,6 +294,27 @@ impl Config {
         self.generate_codable_conformance.unwrap_or(false)
     }
 
+    /// Whether a specific record, enum or error should conform to `Codable`.
+    fn is_codable(&self, name: &str) -> bool {
+        self.generate_codable_conformance() || self.codable_types.contains(name)
+    }
+
+    /// Add every record and enum reachable from `codable_types`, since `Codable` requires all members to be `Codable` too.
+    fn expand_codable_types(&mut self, ci: &ComponentInterface) {
+        let roots: Vec<Type> = self
+            .codable_types
+            .iter()
+            .filter_map(|name| ci.get_type(name))
+            .collect();
+        for root in &roots {
+            for ty in ci.iter_types_in_item(root) {
+                if let Type::Record { name, .. } | Type::Enum { name, .. } = ty {
+                    self.codable_types.insert(name.clone());
+                }
+            }
+        }
+    }
+
     /// Extra frameworks to link this Swift module against. This is populated in the modulemap file,
     /// usually as part of an `xcframework`.
     pub fn link_frameworks(&self) -> Vec<String> {
@@ -339,7 +362,7 @@ impl Config {
         }
 
         // Objects can't be Codable at the moment, so we can't derive `Codable` conformance if this Record references one
-        if !contains_object_references && self.generate_codable_conformance() {
+        if !contains_object_references && self.is_codable(rec.name()) {
             conformances.push("Codable");
         }
 
@@ -383,7 +406,7 @@ impl Config {
         }
 
         // Objects can't be Codable at the moment, so we can't derive `Codable` conformance if this Enum references one
-        if !contains_object_references && self.generate_codable_conformance() {
+        if !contains_object_references && self.is_codable(e.name()) {
             conformances.push("Codable");
         }
 
@@ -431,7 +454,7 @@ impl Config {
         }
 
         // Objects can't be Codable at the moment, so we can't derive `Codable` conformance if this Error references one
-        if !contains_object_references && self.generate_codable_conformance() {
+        if !contains_object_references && self.is_codable(e.name()) {
             conformances.push("Codable");
         }
 
@@ -665,7 +688,8 @@ pub struct SwiftWrapper<'a> {
     ensure_init_fn_name: String,
 }
 impl<'a> SwiftWrapper<'a> {
-    pub fn new(config: Config, ci: &'a ComponentInterface) -> Self {
+    pub fn new(mut config: Config, ci: &'a ComponentInterface) -> Self {
+        config.expand_codable_types(ci);
         let type_renderer = TypeRenderer::new(&config, ci);
         let type_helper_code = type_renderer.render().unwrap();
         let type_imports = type_renderer.imports.into_inner();
@@ -1202,5 +1226,35 @@ pub mod filters {
         _: &dyn askama::Values,
     ) -> Result<(String, String), askama::Error> {
         Ok(SwiftCodeOracle.object_names(obj))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn codable_types_include_nested_types() {
+        let ci = ComponentInterface::from_webidl(
+            r#"
+            namespace test {};
+            enum Inner { "A", "B" };
+            dictionary Middle { Inner inner; };
+            dictionary Outer { sequence<Middle> items; };
+            dictionary Unrelated { string s; };
+            "#,
+            "test",
+        )
+        .unwrap();
+        let config: Config =
+            toml::from_str("module_name = \"test\"\ncodable_types = [\"Outer\"]").unwrap();
+        let swift = generate_swift(&config, &ci).unwrap();
+        for name in ["Outer", "Middle"] {
+            assert!(swift.contains(&format!(
+                "public struct {name}: Equatable, Hashable, Codable {{"
+            )));
+        }
+        assert!(swift.contains("public enum Inner: Equatable, Hashable, Codable {"));
+        assert!(swift.contains("public struct Unrelated: Equatable, Hashable {"));
     }
 }
