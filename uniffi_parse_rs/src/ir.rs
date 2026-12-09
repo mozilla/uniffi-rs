@@ -26,7 +26,6 @@ pub struct Ir {
     /// Maps `(crate_name, original_path)` to the path of a remote type
     ///
     /// `original_path` is the path of the item that the remote type was declared for.
-    /// If we couldn't find that item, then it's the path that wasn't found.
     /// Each crate has its own entries, since more than one crate can declare a remote type for
     /// the same item.
     pub remote_type_paths: HashMap<(String, String), Path>,

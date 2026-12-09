@@ -37,8 +37,21 @@ pub fn resolve_remote_items(ir: &mut Ir) -> Result<()> {
                 // `use_remote_type!` makes a remote type from another crate work in this crate
                 Item::UseRemoteType(path) => {
                     match module_path.resolve(ir, &mut cache, path, Namespace::Type) {
-                        Ok(remote_type) if remote_type.item()?.is_remote_type() => remote_type,
-                        Ok(_) => continue,
+                        Ok(remote_type) => match remote_type.item()? {
+                            item if item.is_remote_type() => remote_type,
+                            // The path leads to the original item, a type alias or a UDL type.
+                            // That can be valid, but we don't know the remote type for those.
+                            Item::NonUniffi(_, _) | Item::Type(_) | Item::Udl(_) => continue,
+                            // Any other item isn't a remote type, for example a derived record
+                            _ => {
+                                return Err(Error::new(
+                                    module_path.file_id(),
+                                    path.span(),
+                                    ExpectedRemoteType,
+                                ))
+                            }
+                        },
+                        // The crate that declares the remote type wasn't parsed
                         Err(e) if e.is_not_found() => continue,
                         Err(e) => return Err(e),
                     }

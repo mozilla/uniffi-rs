@@ -10,7 +10,7 @@ use core::fmt;
 use std::collections::{HashMap, HashSet};
 
 use proc_macro2::Span;
-use syn::{ext::IdentExt, spanned::Spanned, Ident, Path};
+use syn::{ext::IdentExt, spanned::Spanned, Ident, Path, PathSegment};
 
 use crate::{
     files::FileId, BuiltinItem, Error, ErrorKind::*, Ir, Item, ItemNames, Module, Result, UseGlob,
@@ -229,15 +229,24 @@ impl<'ir> RPath<'ir> {
                         .map_err(|mut global_error| {
                             // If a `use` statement imports the first segment,
                             // then the path that wasn't found goes through that `use` statement.
-                            if let NotFound(use_path) = &e.kind {
-                                if *use_path != local_path && global_error.is_not_found() {
-                                    global_error.kind = add_remaining_segments(e, path, i).kind;
+                            if let (NotFound(use_path), NotFound(global_path)) =
+                                (&e.kind, &mut global_error.kind)
+                            {
+                                if *use_path != local_path {
+                                    *global_path =
+                                        append_segments(use_path, path.segments.iter().skip(1));
                                 }
                             }
                             global_error
                         });
                 }
-                Err(e) => return Err(add_remaining_segments(e, path, i)),
+                Err(mut e) => {
+                    // Store the whole path that wasn't found, not only the part up to `seg`
+                    if let NotFound(not_found) = &mut e.kind {
+                        *not_found = append_segments(not_found, path.segments.iter().skip(i + 1));
+                    }
+                    return Err(e);
+                }
             }
         }
         trace!("  resolved: {}", current_path.path_string());
@@ -289,10 +298,17 @@ impl<'ir> RPath<'ir> {
                     } else {
                         namespace
                     };
-                    rpath = rpath
-                        .child(ir, cache, &seg.ident, child_namespace)
-                        .map_err(|e| add_remaining_segments(e, path, i))?
-                        .path;
+                    rpath = match rpath.child(ir, cache, &seg.ident, child_namespace) {
+                        Ok(child_item) => child_item.path,
+                        Err(mut e) => {
+                            // Store the whole path that wasn't found, not only the part up to `seg`
+                            if let NotFound(not_found) = &mut e.kind {
+                                *not_found =
+                                    append_segments(not_found, path.segments.iter().skip(i + 1));
+                            }
+                            return Err(e);
+                        }
+                    };
                 }
                 trace!("  resolved: {}", rpath.path_string());
                 Ok(rpath)
@@ -774,16 +790,14 @@ pub struct LookupCache<'ir> {
     pub public_paths: HashMap<String, Result<ItemNames>>,
 }
 
-/// Add the segments after `index` to a `NotFound` error for the segment at `index`
-///
-/// This makes the error store the whole path that wasn't found.
-fn add_remaining_segments(mut e: Error, path: &Path, index: usize) -> Error {
-    if let NotFound(not_found) = &mut e.kind {
-        for seg in path.segments.iter().skip(index + 1) {
-            not_found.push_str(&format!("::{}", seg.ident.unraw()));
-        }
-    }
-    e
+/// Append path segments to a path string
+fn append_segments<'a>(
+    path_string: &str,
+    segments: impl Iterator<Item = &'a PathSegment>,
+) -> String {
+    segments.fold(path_string.to_string(), |path_string, seg| {
+        format!("{path_string}::{}", seg.ident.unraw())
+    })
 }
 
 /// Format a path as a string, without generic arguments

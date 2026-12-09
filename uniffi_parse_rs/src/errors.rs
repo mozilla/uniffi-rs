@@ -47,6 +47,8 @@ pub enum ErrorKind {
     TraitWithoutDyn,
     #[error("Expected trait")]
     ExpectedTrait,
+    #[error("Expected remote type")]
+    ExpectedRemoteType,
     #[error("Invalid custom type")]
     InvalidCustomType,
     #[error("Invalid bridge type")]
@@ -246,7 +248,7 @@ impl fmt::Display for Error {
 
 #[cfg(test)]
 mod tests {
-    use crate::Ir;
+    use crate::{CompileEnv, Ir};
 
     #[test]
     fn test_invalid_type() {
@@ -267,5 +269,19 @@ mod tests {
         let ir = Ir::new_for_test(&["error_through_type_alias"]);
         let expected = expect_test::expect_file!["./expect/error_through_type_alias.txt"];
         expected.assert_eq(&format!("{:#?}", ir.into_metadata_group_map().unwrap_err()));
+    }
+
+    #[test]
+    fn test_invalid_use_remote_type() {
+        // `Ir::new_for_test` expects `resolve_items` to work, which is where this error comes from
+        let mut ir = Ir::new();
+        ir.add_crate_root(
+            "invalid_use_remote_type",
+            "src/test_src/invalid_use_remote_type.rs".into(),
+            CompileEnv::new_for_test(),
+        )
+        .unwrap();
+        let expected = expect_test::expect_file!["./expect/invalid_use_remote_type.txt"];
+        expected.assert_eq(&format!("{:#?}", ir.resolve_items().unwrap_err()));
     }
 }
