@@ -168,9 +168,36 @@ rust-crate-name = "kotlin.package.name"
 
 ### Swift
 
-For Swift, you must compile all generated `.swift` files together in a single
-module since the generate code expects that it can access external types
+By default, you must compile all generated `.swift` files together in a single
+module since the generated code expects that it can access external types
 without importing them.
+
+To compile each crate's `.swift` file into a Swift module of its own instead, set
+`generate_module_imports` in the `uniffi.toml` of each crate that uses external types:
+
+```toml
+[bindings.swift]
+generate_module_imports = true
+```
+
+The generated code then has an `import` of the Swift module of each crate whose types it uses, so
+those modules must be built first and be visible to the compiler.
+In library mode (`generate --library [path-to-cdylib]`) the module of each crate is that crate's
+configured `module_name`.
+Otherwise UniFFI assumes the crate's namespace, the default `module_name`, which can be overridden
+in `uniffi.toml` with an entry like this:
+
+```toml
+[bindings.swift.external_modules]
+# Map the crate names into Swift module names
+rust_crate_name = "SwiftModuleName"
+```
+
+The generated code calls the external types' converters (`FfiConverterType{Name}`,
+`FfiConverterType{Name}_lift` and `FfiConverterType{Name}_lower`) and the external crate's
+`uniffiEnsure{Crate}Initialized()`, which are always `public`.
+Each compile must see the FFI module of every crate it imports, for example through one
+`.modulemap` file that declares every crate's FFI module.
 
 ### Ruby
 
