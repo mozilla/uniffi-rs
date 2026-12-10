@@ -1,0 +1,8 @@
+error: Methods can't take `self` by value
+  ┌─ src/test_src/self_by_value.rs:9:21
+  │
+9 │     pub fn by_value(self) -> u32 {
+  │                     ^^^^ Methods can't take `self` by value
+  │
+  = Use `&self` instead.
+

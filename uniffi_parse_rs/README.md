@@ -84,6 +84,8 @@ A path to the original item or to a type alias is skipped.
 
 # Extra requirements
 * Types and functions used in the API must be `pub` and reachable from outside crates.
+* Methods can't take `self` by value, use `&self` instead.
+  The proc-macros accept this for records and enums, `uniffi_parse_rs` reports an error.
 * The types used in macros like `remote_type!` and `custom_type!`
   must be the same types used in exported functions.
   Previously we allowed one to be a type alias of the other, but this is no longer allowed.
