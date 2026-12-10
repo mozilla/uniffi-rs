@@ -431,4 +431,40 @@ mod tests {
         // Check that callback interface was renamed
         assert_eq!(ci.callback_interfaces[0].name, "NewTrait");
     }
+
+    #[test]
+    fn test_constructor_return_type_renaming() {
+        let mut ci = create_test_ci();
+
+        // Add empty constructor empty to OldObject using metadata
+        ci.add_constructor_meta(ConstructorMetadata {
+            module_path: "test_crate".to_string(),
+            self_name: "OldObject".to_string(),
+            name: "empty".to_string(),
+            orig_name: None,
+            is_async: false,
+            inputs: vec![],
+            throws: None,
+            checksum: None,
+            docstring: None,
+        })
+        .unwrap();
+
+        // Test contructor return type renaming
+        let toml_str = r#"
+        OldObject = "NewObject"
+        "#;
+
+        let renames: toml::Table = toml::from_str(toml_str).unwrap();
+        let mut renames_map = HashMap::new();
+        renames_map.insert("test_crate".to_string(), renames);
+        rename(&mut ci, &renames_map);
+
+        let object = &ci.object_definitions()[0];
+        let constructor = object.alternate_constructors()[0];
+
+        // Check the object was renamed and the constructor return type matches the object name
+        assert_eq!(object.name(), "NewObject");
+        assert_eq!(constructor.return_type(), Some(&object.as_type()));
+    }
 }

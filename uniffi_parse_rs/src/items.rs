@@ -73,6 +73,10 @@ pub enum BuiltinItem {
     Result,
     Arc,
     Box,
+    /// `std::pin::Pin`, e.g. `Pin<Box<dyn Future<Output = T>>>`
+    Pin,
+    /// `std::future::Future`, e.g. `dyn Future<Output = T>`
+    Future,
     From,
     UnexpectedUniFFICallbackError,
     UniffiMacro(&'static str),
@@ -91,6 +95,8 @@ impl BuiltinItem {
                 | Self::Option
                 | Self::Arc
                 | Self::Box
+                | Self::Pin
+                | Self::Future
                 | Self::Result
         )
     }
@@ -167,6 +173,17 @@ impl Item {
             Item::Object(o) => o.attrs.remote,
             Item::UseRemoteType(_) => true,
             Item::CustomType(_) => true,
+            _ => false,
+        }
+    }
+
+    /// Is this a remote type declaration?
+    pub fn is_remote_type(&self) -> bool {
+        match self {
+            Item::Record(rec) => rec.attrs.remote,
+            Item::Enum(en) => en.attrs.remote,
+            Item::Object(o) => o.attrs.remote,
+            Item::CustomType(c) => c.macro_call.remote,
             _ => false,
         }
     }

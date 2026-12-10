@@ -225,7 +225,7 @@ where
             out_status.code = RustCallStatusCode::UnexpectedError;
             // Try to coerce the cause into a RustBuffer containing a String.  Since this code can
             // panic, we need to use a second catch_unwind().
-            let message_result = panic::catch_unwind(panic::AssertUnwindSafe(move || {
+            let message_result = panic::catch_unwind(panic::AssertUnwindSafe(|| {
                 // The documentation suggests that it will *usually* be a str or String.
                 let message = if let Some(s) = cause.downcast_ref::<&'static str>() {
                     (*s).to_string()
@@ -237,15 +237,31 @@ where
                 trace!("Caught a panic calling rust code: {:?}", message);
                 <String as Lower<UniFfiTag>>::lower(message)
             }));
-            if let Ok(buf) = message_result {
+            // Dropping the panic payload can panic as well.  Drop it after creating the message, so
+            // that we don't lose the message if that happens.
+            drop_catching_panic(move || drop(cause));
+            match message_result {
                 // If this was ever set twice we'd leak the old value - but because this is the only
                 // place where it is set, and this is only called once, no leaks should exist in practice.
-                *out_status.error_buf = buf;
+                Ok(buf) => *out_status.error_buf = buf,
+                // Ignore the error case.  We've done all that we can at this point.  In the bindings
+                // code, we handle this by checking if `error_buf` still has an empty `RustBuffer` and
+                // using a generic message.
+                Err(payload) => drop_catching_panic(move || drop(payload)),
             }
-            // Ignore the error case.  We've done all that we can at this point.  In the bindings
-            // code, we handle this by checking if `error_buf` still has an empty `RustBuffer` and
-            // using a generic message.
             None
+        }
+    }
+}
+
+/// Run `drop_fn`, ignoring any panic from a `Drop` impl
+///
+/// The panic hook has already reported the panic and there's nothing else we can do with it here.
+/// Dropping the panic payload can panic too, in which case we leak it.
+pub(crate) fn drop_catching_panic(drop_fn: impl FnOnce()) {
+    if let Err(payload) = panic::catch_unwind(panic::AssertUnwindSafe(drop_fn)) {
+        if let Err(payload) = panic::catch_unwind(panic::AssertUnwindSafe(move || drop(payload))) {
+            std::mem::forget(payload);
         }
     }
 }
@@ -307,5 +323,53 @@ mod test {
                 .unwrap(),
             "I crashed"
         );
+    }
+
+    /// Panic payload that panics when dropped
+    struct PanicOnDrop;
+
+    impl Drop for PanicOnDrop {
+        fn drop(&mut self) {
+            panic!("PanicOnDrop");
+        }
+    }
+
+    /// Panic payload that panics when dropped, with a payload that also panics when dropped
+    struct PanicWithPanickingPayload;
+
+    impl Drop for PanicWithPanickingPayload {
+        fn drop(&mut self) {
+            panic::panic_any(PanicOnDrop);
+        }
+    }
+
+    #[test]
+    fn test_panic_with_panicking_payload() {
+        let mut status = RustCallStatus::default();
+        panic::catch_unwind(panic::AssertUnwindSafe(|| {
+            rust_call(&mut status, || -> Result<i8, RustCallError> {
+                panic::panic_any(PanicOnDrop)
+            })
+        }))
+        .expect("panic escaped from rust_call()");
+        assert_eq!(status.code, RustCallStatusCode::UnexpectedError);
+        // We should still get the message, even though dropping the payload panicked.
+        assert_eq!(
+            <String as Lift<UniFfiTag>>::try_lift(ManuallyDrop::into_inner(status.error_buf))
+                .unwrap(),
+            "Unknown panic!"
+        );
+    }
+
+    #[test]
+    fn test_panic_with_nested_panicking_payload() {
+        let mut status = RustCallStatus::default();
+        panic::catch_unwind(panic::AssertUnwindSafe(|| {
+            rust_call(&mut status, || -> Result<i8, RustCallError> {
+                panic::panic_any(PanicWithPanickingPayload)
+            })
+        }))
+        .expect("panic escaped from rust_call()");
+        assert_eq!(status.code, RustCallStatusCode::UnexpectedError);
     }
 }

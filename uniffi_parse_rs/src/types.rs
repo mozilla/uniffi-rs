@@ -29,6 +29,9 @@ pub struct ArgType {
 pub struct ReturnType {
     pub ok: Option<uniffi_meta::Type>,
     pub err: Option<uniffi_meta::Type>,
+    /// `true` when the return type was a boxed future (`Type::Future`), meaning the function
+    /// is async even if it was not declared with the `async` keyword.
+    pub is_async: bool,
 }
 
 pub struct SelfType {
@@ -82,6 +85,13 @@ pub enum Type {
     Vec(Box<Type>),
     Arc(Box<Type>),
     Box(Box<Type>),
+    /// `Pin<T>`
+    Pin(Box<Type>),
+    /// `dyn Future<Output = T>`, carrying the resolved `Output` type.
+    ///
+    /// Only meaningful as part of a `Pin<Box<dyn Future<Output = T>>>` return type, which
+    /// [`RPath::resolve_return_type`] treats as an async function returning `T`.
+    Future(Box<Type>),
     Slice(Box<Type>),
     HashMap(Box<Type>, Box<Type>),
     HashSet(Box<Type>),
@@ -110,6 +120,20 @@ pub enum Type {
 impl Type {
     pub fn is_self(&self) -> bool {
         matches!(self, Self::SelfTy)
+    }
+
+    /// If this is `Pin<Box<dyn Future<Output = T>>>`, return `T`
+    pub fn pinned_boxed_future_output(&self) -> Option<&Type> {
+        let Self::Pin(pinned) = self else {
+            return None;
+        };
+        let Self::Box(boxed) = pinned.as_ref() else {
+            return None;
+        };
+        match boxed.as_ref() {
+            Self::Future(output) => Some(output),
+            _ => None,
+        }
     }
 
     pub fn try_into_uniffi_meta(
@@ -214,6 +238,26 @@ impl Type {
     }
 }
 
+/// Extract the `T` from a `Future<Output = T>` trait-bound path (the last segment's
+/// `Output = ...` associated-type binding).
+fn future_output_arg(source: FileId, path: &Path) -> Result<&syn::Type> {
+    let last_segment = path
+        .segments
+        .last()
+        .ok_or_else(|| Error::new(source, path.span(), InvalidType))?;
+    if let PathArguments::AngleBracketed(args) = &last_segment.arguments {
+        for arg in &args.args {
+            if let GenericArgument::AssocType(assoc) = arg {
+                if assoc.ident == "Output" {
+                    return Ok(&assoc.ty);
+                }
+            }
+        }
+    }
+    // A `Future` bound without an `Output = ...` binding isn't something we can lower.
+    Err(Error::new(source, last_segment.span(), InvalidType))
+}
+
 fn trait_to_uniffi_meta(
     module_path: String,
     name: String,
@@ -250,7 +294,7 @@ impl<'ir> RPath<'ir> {
         cache: &mut LookupCache<'ir>,
         ty: &syn::Type,
     ) -> Result<Type> {
-        self._resolve_type(ir, cache, ty, &mut ResolveTypeContext::default())
+        self._resolve_type(ir, cache, ty, &mut ResolveTypeContext::new(self)?)
             .map_err(|e| e.context(self.file_id(), ty.span(), "while resolving type"))
     }
 
@@ -315,10 +359,20 @@ impl<'ir> RPath<'ir> {
         syn_ty: &syn::Type,
         self_ty: Option<&uniffi_meta::Type>,
     ) -> Result<ReturnType> {
-        Ok(match self.resolve_type(ir, cache, syn_ty)? {
+        // A `Pin<Box<dyn Future<Output = T>>>` return type (or an alias of it) marks the function
+        // async. Unwrap it and continue with `T` as the effective return type — matching how a
+        // real `async fn` presents its `Output` to the rest of the pipeline. Other shapes, like
+        // `Pin<T>` or `Box<dyn Future<…>>` on their own, are left as-is and rejected below.
+        let resolved = self.resolve_type(ir, cache, syn_ty)?;
+        let (resolved, is_async) = match resolved.pinned_boxed_future_output() {
+            Some(output) => (output.clone(), true),
+            None => (resolved, false),
+        };
+        Ok(match resolved {
             Type::Unit => ReturnType {
                 ok: None,
                 err: None,
+                is_async,
             },
             Type::Result(ok, err) => {
                 let ok = match *ok {
@@ -326,7 +380,11 @@ impl<'ir> RPath<'ir> {
                     ty => Some(ty.try_into_uniffi_meta(self.file_id(), syn_ty.span(), self_ty)?),
                 };
                 let err = err.try_into_uniffi_meta(self.file_id(), syn_ty.span(), self_ty)?;
-                ReturnType { ok, err: Some(err) }
+                ReturnType {
+                    ok,
+                    err: Some(err),
+                    is_async,
+                }
             }
             Type::Ref { .. } => {
                 return Err(Error::new(self.file_id(), syn_ty.span(), InvalidReturnType));
@@ -334,6 +392,7 @@ impl<'ir> RPath<'ir> {
             ty => ReturnType {
                 ok: Some(ty.try_into_uniffi_meta(self.file_id(), syn_ty.span(), self_ty)?),
                 err: None,
+                is_async,
             },
         })
     }
@@ -356,6 +415,37 @@ impl<'ir> RPath<'ir> {
                 takes_self_by_arc: false,
             }),
             _ => Err(Error::new(self.file_id(), syn_ty.span(), InvalidSelfType)),
+        }
+    }
+
+    /// Resolve the path of a type
+    ///
+    /// Paths to the original item of a remote type resolve to the remote type.
+    /// See [crate::remote_types::resolve_remote_items].
+    fn resolve_type_path(
+        &self,
+        ir: &'ir Ir,
+        cache: &mut LookupCache<'ir>,
+        path: &syn::Path,
+        context: &ResolveTypeContext,
+    ) -> Result<Self> {
+        let result = self.resolve(ir, cache, path, Namespace::Type);
+        let original_path = match &result {
+            Ok(resolved) if matches!(resolved.item()?, Item::NonUniffi(_, _)) => {
+                resolved.path_string()
+            }
+            Err(e) => match &e.kind {
+                NotFound(path) => path.clone(),
+                _ => return result,
+            },
+            _ => return result,
+        };
+        match ir
+            .remote_type_paths
+            .get(&(context.crate_name.clone(), original_path))
+        {
+            Some(remote_path) => self.resolve(ir, cache, remote_path, Namespace::Type),
+            None => result,
         }
     }
 
@@ -395,7 +485,7 @@ impl<'ir> RPath<'ir> {
                 if ty_path.path.is_ident("Self") {
                     return Ok(Type::SelfTy);
                 }
-                let path_to_type = self.resolve(ir, cache, &ty_path.path, Namespace::Type)?;
+                let path_to_type = self.resolve_type_path(ir, cache, &ty_path.path, context)?;
                 // We can use `mem::take` to remove the generic_params and use them for this lookup.
                 // If we need to recurse another level, we want a new set of generic params anyways.
                 let generics = GenericArgs::new_with_context_params(
@@ -485,6 +575,10 @@ impl<'ir> RPath<'ir> {
                                 let inner = generics.resolve1(ir, cache, self)?;
                                 Type::Box(Box::new(inner))
                             }
+                            BuiltinItem::Pin => {
+                                let inner = generics.resolve1(ir, cache, self)?;
+                                Type::Pin(Box::new(inner))
+                            }
                             BuiltinItem::HashMap => {
                                 let (key, value) = generics.resolve2(ir, cache, self)?;
                                 Type::HashMap(Box::new(key), Box::new(value))
@@ -540,6 +634,23 @@ impl<'ir> RPath<'ir> {
                         _ => None,
                     })
                     .collect::<Vec<_>>();
+
+                // A `dyn Future<Output = T>` (with any number of extra bounds such as
+                // `+ Send + Sync`) is an async return type. Look for a bound that resolves to
+                // the `Future` builtin — resolving through the builtin means aliases and
+                // renamed imports of `Future` are handled — then use its `Output` associated
+                // type as the value the future produces.
+                for bound_path in &trait_bounds {
+                    let Ok(resolved) = self.resolve(ir, cache, bound_path, Namespace::Type) else {
+                        continue;
+                    };
+                    if matches!(resolved.item(), Ok(Item::Builtin(BuiltinItem::Future))) {
+                        let output = future_output_arg(self.file_id(), bound_path)?;
+                        let output = self.resolve_type(ir, cache, output)?;
+                        return Ok(Type::Future(Box::new(output)));
+                    }
+                }
+
                 if trait_bounds.len() != 1 {
                     return Err(Error::new(self.file_id(), ty.span(), InvalidDynTrait));
                 }
@@ -601,6 +712,10 @@ impl<'ir> RPath<'ir> {
 /// Context for `resolve_type` this tracks data needed for recursive calls via type aliases
 #[derive(Default)]
 struct ResolveTypeContext {
+    /// Crate that the type is resolved for.
+    ///
+    /// Used to look up remote types, each crate has its own.
+    crate_name: String,
     /// Paths that we've seen while resolving a type.
     ///
     /// Used to detect cycles between type aliases
@@ -610,6 +725,15 @@ struct ResolveTypeContext {
     /// This stores the generic parameters from the previous type aliases.
     /// For example, `T`, `E` from `type ResultAlias<T, E=Error> = Result<T, E>`
     generic_params: HashMap<Ident, Type>,
+}
+
+impl ResolveTypeContext {
+    fn new(path: &RPath<'_>) -> Result<Self> {
+        Ok(Self {
+            crate_name: path.crate_name()?,
+            ..Self::default()
+        })
+    }
 }
 
 pub struct GenericArgs<'a> {
@@ -740,7 +864,7 @@ impl<'a> GenericArgs<'a> {
                         ir,
                         cache,
                         default_ty,
-                        &mut ResolveTypeContext::default(),
+                        &mut ResolveTypeContext::new(generic_mod)?,
                     )?,
                 );
             } else {
@@ -1313,7 +1437,7 @@ pub mod tests {
 
         assert_eq!(
             run_resolve_type(&ir, &mut cache, "types", "dyn MyRecord"),
-            Err(ErrorKind::NotFound)
+            Err(ErrorKind::NotFound("MyRecord".into()))
         );
     }
 
@@ -1438,7 +1562,7 @@ pub mod tests {
                 "type_aliases::submod",
                 "super::FileResult2<RecordAlias>"
             ),
-            Err(ErrorKind::NotFound),
+            Err(ErrorKind::NotFound("RecordAlias".into())),
         );
         assert_eq!(
             run_resolve_type(&ir, &mut cache, "type_aliases", "FileResult3"),
@@ -1539,6 +1663,222 @@ pub mod tests {
                 name: "LogLevel".into(),
             })
         );
+        assert_eq!(
+            run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types::consumer", "Url", None),
+            Ok(uniffi_meta::Type::Object {
+                module_path: "remote_types::remote".into(),
+                name: "Url".into(),
+                imp: ObjectImpl::Struct,
+            })
+        );
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "url::parser::Url",
+                None
+            ),
+            Err(ErrorKind::NotFound("url::parser::Url".into()))
+        );
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "anyhow::Error",
+                None
+            ),
+            Ok(uniffi_meta::Type::Object {
+                module_path: "remote_types".into(),
+                name: "AnyhowError".into(),
+                imp: ObjectImpl::Struct,
+            })
+        );
+        assert_eq!(
+            run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types::consumer", "usize", None),
+            Ok(uniffi_meta::Type::Custom {
+                module_path: "remote_types::remote".into(),
+                name: "Count".into(),
+                builtin: Box::new(uniffi_meta::Type::UInt64),
+            })
+        );
+        for ty in ["serde_json::Value", "json::Value"] {
+            assert_eq!(
+                run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types::consumer", ty, None),
+                Ok(uniffi_meta::Type::Custom {
+                    module_path: "remote_types::remote".into(),
+                    name: "Json".into(),
+                    builtin: Box::new(uniffi_meta::Type::String),
+                }),
+                "{ty}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_remote_types_from_parsed_crates() {
+        let ir = Ir::new_for_test_with_remote_crates(
+            &["remote_types", "remote_types2"],
+            &["remote_lib", "remote_lib2"],
+        );
+        let mut cache = LookupCache::default();
+        let host = uniffi_meta::Type::Object {
+            module_path: "remote_types::parsed".into(),
+            name: "Host".into(),
+            imp: ObjectImpl::Struct,
+        };
+        let config = uniffi_meta::Type::Record {
+            module_path: "remote_types::parsed".into(),
+            name: "Config".into(),
+        };
+
+        for ty in [
+            "remote_lib::Host",
+            // The module that defines the item
+            "remote_lib::host::Host",
+            // Type alias in the other crate
+            "remote_lib::HostAlias",
+        ] {
+            assert_eq!(
+                run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types::consumer", ty, None),
+                Ok(host.clone()),
+                "{ty}"
+            );
+        }
+        // A different item with the same name
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "remote_lib::other::Host",
+                None
+            ),
+            Err(ErrorKind::InvalidType)
+        );
+        // `remote_lib` re-exports this one from `remote_lib2`
+        for ty in ["remote_lib::Config", "remote_lib2::Config"] {
+            assert_eq!(
+                run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types::consumer", ty, None),
+                Ok(config.clone()),
+                "{ty}"
+            );
+        }
+        // Remote custom type that was declared with a type alias
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "remote_lib::PortNumber",
+                None
+            ),
+            Ok(uniffi_meta::Type::Custom {
+                module_path: "remote_types::parsed".into(),
+                name: "Port".into(),
+                builtin: Box::new(uniffi_meta::Type::UInt16),
+            })
+        );
+        // `remote_types2` uses the remote type from `remote_types`
+        assert_eq!(
+            run_resolve_uniffi_meta_type(&ir, &mut cache, "remote_types2::consumer", "Host", None),
+            Ok(host.clone())
+        );
+        // Both crates declared a remote type for `remote_lib::Shared`, each one uses its own
+        for (crate_name, module) in [
+            ("remote_types", "remote_types::parsed"),
+            ("remote_types2", "remote_types2::shared"),
+        ] {
+            assert_eq!(
+                run_resolve_uniffi_meta_type(
+                    &ir,
+                    &mut cache,
+                    &format!("{crate_name}::consumer"),
+                    "remote_lib::Shared",
+                    None
+                ),
+                Ok(uniffi_meta::Type::Object {
+                    module_path: module.into(),
+                    name: "Shared".into(),
+                    imp: ObjectImpl::Struct,
+                }),
+                "{crate_name}"
+            );
+        }
+        // `remote_types2` didn't declare a remote type for this one
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types2::consumer",
+                "remote_lib::Config",
+                None
+            ),
+            Err(ErrorKind::InvalidType)
+        );
+        // The parser can't find this item in `remote_lib`,
+        // so it also needs the path from the declaration
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "remote_lib::Gated",
+                None
+            ),
+            Ok(uniffi_meta::Type::Object {
+                module_path: "remote_types::parsed".into(),
+                name: "Gated".into(),
+                imp: ObjectImpl::Struct,
+            })
+        );
+        // The same goes for an item in a module that the parser can't find
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "remote_lib::gated::GatedInModule",
+                None
+            ),
+            Ok(uniffi_meta::Type::Object {
+                module_path: "remote_types::parsed".into(),
+                name: "GatedInModule".into(),
+                imp: ObjectImpl::Struct,
+            })
+        );
+        // A different item in that module
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "remote_lib::gated::GatedOther",
+                None
+            ),
+            Err(ErrorKind::NotFound("remote_lib::gated::GatedOther".into()))
+        );
+        // We didn't parse `anyhow`, so this one still needs the path from the declaration
+        assert_eq!(
+            run_resolve_uniffi_meta_type(
+                &ir,
+                &mut cache,
+                "remote_types::consumer",
+                "anyhow::Error",
+                None
+            ),
+            Ok(uniffi_meta::Type::Object {
+                module_path: "remote_types".into(),
+                name: "AnyhowError".into(),
+                imp: ObjectImpl::Struct,
+            })
+        );
+
+        // We only parse `remote_lib` and `remote_lib2` to resolve paths
+        let mut crate_names = Vec::from_iter(ir.into_metadata_group_map().unwrap().into_keys());
+        crate_names.sort();
+        assert_eq!(crate_names, ["remote_types", "remote_types2"]);
     }
 
     #[test]
@@ -1640,6 +1980,7 @@ pub mod tests {
                     module_path: "udl_types".into(),
                     name: "UdlRecord".into(),
                 }),
+                is_async: false,
             })
         );
         assert_eq!(
@@ -1657,6 +1998,7 @@ pub mod tests {
                     name: "UdlObject".into(),
                     imp: ObjectImpl::Struct,
                 }),
+                is_async: false,
             })
         );
         assert_eq!(
@@ -1674,6 +2016,7 @@ pub mod tests {
                     name: "UdlTrait".into(),
                     imp: ObjectImpl::Trait(TraitKind::RustOnly),
                 }),
+                is_async: false,
             })
         );
         assert_eq!(
@@ -1690,6 +2033,7 @@ pub mod tests {
                     module_path: "udl_types".into(),
                     name: "UdlCallback".into(),
                 }),
+                is_async: false,
             })
         );
     }
@@ -1937,6 +2281,127 @@ pub mod tests {
                 name: "Guid".into(),
                 builtin: Box::new(uniffi_meta::Type::UInt64),
             })
+        );
+    }
+
+    #[test]
+    fn test_resolve_boxed_future_return_type() {
+        let ir = Ir::new_for_test(&["types"]);
+        let mut cache = LookupCache::default();
+
+        // `Pin<Box<dyn Future<Output = T>>>` is recognized as an async return type, unwrapping
+        // to `T`. This is the shape `#[async_trait]` expands `async fn ... -> T` into.
+        assert_eq!(
+            run_resolve_return_type(
+                &ir,
+                &mut cache,
+                "types",
+                "::std::pin::Pin<Box<dyn ::std::future::Future<Output = u8> + Send>>",
+                None,
+            ),
+            Ok(ReturnType {
+                ok: Some(uniffi_meta::Type::UInt8),
+                err: None,
+                is_async: true,
+            })
+        );
+
+        // `Output = ()` is an async function with no return value.
+        assert_eq!(
+            run_resolve_return_type(
+                &ir,
+                &mut cache,
+                "types",
+                "::std::pin::Pin<Box<dyn ::std::future::Future<Output = ()> + Send + 'static>>",
+                None,
+            ),
+            Ok(ReturnType {
+                ok: None,
+                err: None,
+                is_async: true,
+            })
+        );
+
+        // The `Output` may itself be a `Result`, giving an async fallible function.
+        assert_eq!(
+            run_resolve_return_type(
+                &ir,
+                &mut cache,
+                "types",
+                "::core::pin::Pin<Box<dyn ::core::future::Future<Output = Result<u8, u8>> + Send>>",
+                None,
+            ),
+            Ok(ReturnType {
+                ok: Some(uniffi_meta::Type::UInt8),
+                err: Some(uniffi_meta::Type::UInt8),
+                is_async: true,
+            })
+        );
+
+        // A plain return type is not async.
+        assert_eq!(
+            run_resolve_return_type(&ir, &mut cache, "types", "u8", None),
+            Ok(ReturnType {
+                ok: Some(uniffi_meta::Type::UInt8),
+                err: None,
+                is_async: false,
+            })
+        );
+
+        // Only the exact `Pin<Box<dyn Future<…>>>` shape is async. Other uses of `Pin`, or a
+        // boxed future that isn't pinned, aren't supported return types.
+        for ty in [
+            "::std::pin::Pin<TestRecord>",
+            "::std::pin::Pin<Box<TestRecord>>",
+            "Box<dyn ::std::future::Future<Output = u8> + Send>",
+        ] {
+            assert_eq!(
+                run_resolve_return_type(&ir, &mut cache, "types", ty, None),
+                Err(ErrorKind::InvalidType),
+                "{ty}",
+            );
+        }
+    }
+
+    #[test]
+    fn test_resolve_boxed_future_type() {
+        let ir = Ir::new_for_test(&["types"]);
+        let mut cache = LookupCache::default();
+
+        // `Pin` and `Box` are kept in the resolved type, rather than being collapsed into the
+        // future.
+        assert_eq!(
+            run_resolve_type(
+                &ir,
+                &mut cache,
+                "types",
+                "::std::pin::Pin<Box<dyn ::std::future::Future<Output = u8> + Send>>",
+            ),
+            Ok(Type::Pin(Box::new(Type::Box(Box::new(Type::Future(
+                Box::new(Type::UInt8)
+            )))))),
+        );
+        assert_eq!(
+            run_resolve_type(&ir, &mut cache, "types", "::std::pin::Pin<TestRecord>"),
+            Ok(Type::Pin(Box::new(Type::Record {
+                module_path: "types".into(),
+                name: "TestRecord".into(),
+            }))),
+        );
+    }
+
+    #[test]
+    fn test_resolve_boxed_future_return_type_aliases() {
+        let ir = Ir::new_for_test(&["type_aliases"]);
+        let mut cache = LookupCache::default();
+
+        assert_eq!(
+            run_resolve_return_type(&ir, &mut cache, "type_aliases", "U8Future", None),
+            Ok(ReturnType {
+                ok: Some(uniffi_meta::Type::UInt8),
+                err: None,
+                is_async: true,
+            }),
         );
     }
 }

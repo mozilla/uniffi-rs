@@ -3,6 +3,10 @@ import uniffi.uniffi_bindgen_tests.*
 assert(roundtripSimpleRec(SimpleRec(a=42.toUByte())) == SimpleRec(a=42.toUByte()))
 assert(UnitRec() == UnitRec())
 assert(
+  roundtripRecWithUnitField(RecWithUnitField(unit=UnitRec(), a=42.toUByte()))
+    == RecWithUnitField(unit=UnitRec(), a=42.toUByte())
+)
+assert(
   roundtripComplexRec(
     ComplexRec(
       fieldU8=0.toUByte(),
@@ -36,3 +40,13 @@ assert(
 
 // methods
 assert(SimpleRec(a=42.toUByte()).roundtrip() == SimpleRec(a=42.toUByte()))
+
+// large records
+val largeRec = createLargeRec()
+assert(largeRec.a.fieldString == "test10")
+assert(largeRec.c.fieldRec == SimpleRec(a=30.toUByte()))
+assert(roundtripLargeRec(largeRec) == largeRec)
+assert(largeRec.roundtrip() == largeRec)
+val nestedLargeRec = createNestedLargeRec()
+assert(nestedLargeRec.f == largeRec)
+assert(roundtripNestedLargeRec(nestedLargeRec) == nestedLargeRec)
