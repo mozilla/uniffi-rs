@@ -299,20 +299,68 @@ impl Config {
         self.generate_codable_conformance() || self.generate_codable_types.contains(name)
     }
 
-    /// Add every record and enum reachable from `generate_codable_types`, since `Codable` requires all members to be `Codable` too.
-    fn expand_codable_types(&mut self, ci: &ComponentInterface) {
-        let roots: Vec<Type> = self
-            .generate_codable_types
-            .iter()
-            .filter_map(|name| ci.get_type(name))
-            .collect();
-        for root in &roots {
-            for ty in ci.iter_types_in_item(root) {
-                if let Type::Record { name, .. } | Type::Enum { name, .. } = ty {
-                    self.generate_codable_types.insert(name.clone());
+    /// Check that every type in `generate_codable_types` can conform to `Codable`.
+    /// Fails if a type references an object or an unlisted record or enum from this crate.
+    /// Prints warnings for unknown names and for records or enums from other crates, whose
+    /// Swift config isn't checked here.
+    fn check_codable_types(&self, ci: &ComponentInterface) -> Result<()> {
+        if self.generate_codable_conformance() {
+            return Ok(());
+        }
+        let mut names: Vec<&String> = self.generate_codable_types.iter().collect();
+        names.sort();
+        let mut errors = vec![];
+        for name in names {
+            let Some(ty) = ci.get_type(name) else {
+                eprintln!(
+                    "warning: Swift: '{name}' in generate_codable_types is not a type in this component"
+                );
+                continue;
+            };
+            let mut objects = BTreeSet::new();
+            let mut local = BTreeSet::new();
+            let mut external = BTreeSet::new();
+            for t in ci.iter_types_in_item(&ty) {
+                match t {
+                    Type::Object { name, .. } => {
+                        objects.insert(name.as_str());
+                    }
+                    Type::Record { name, .. } | Type::Enum { name, .. }
+                        if !self.generate_codable_types.contains(name) =>
+                    {
+                        if ci.is_external(t) {
+                            external.insert(name.as_str());
+                        } else {
+                            local.insert(name.as_str());
+                        }
+                    }
+                    _ => (),
                 }
             }
+            for object in objects {
+                errors.push(format!(
+                    "'{name}' references object '{object}', which can't be Codable"
+                ));
+            }
+            for nested in local {
+                errors.push(format!(
+                    "'{name}' references '{nested}', which must be added to generate_codable_types too"
+                ));
+            }
+            for nested in external {
+                eprintln!(
+                    "warning: Swift: '{name}' is in generate_codable_types and references '{nested}' from another crate; \
+                     the generated code won't compile unless '{nested}' is Codable"
+                );
+            }
         }
+        if !errors.is_empty() {
+            anyhow::bail!(
+                "invalid generate_codable_types in [bindings.swift]:\n  {}",
+                errors.join("\n  ")
+            );
+        }
+        Ok(())
     }
 
     /// Extra frameworks to link this Swift module against. This is populated in the modulemap file,
@@ -545,9 +593,7 @@ pub fn generate_bindings(config: &Config, ci: &ComponentInterface) -> Result<Bin
     let header = BridgingHeader::new(config, ci)
         .render()
         .context("failed to render Swift bridging header")?;
-    let library = SwiftWrapper::new(config.clone(), ci)
-        .render()
-        .context("failed to render Swift library")?;
+    let library = generate_swift(config, ci)?;
     let modulemap = if config.generate_module_map() {
         Some(
             ModuleMap::new_for_single_component(config, ci)
@@ -573,6 +619,7 @@ pub fn generate_header(config: &Config, ci: &ComponentInterface) -> Result<Strin
 
 /// Generate the swift source for a component
 pub fn generate_swift(config: &Config, ci: &ComponentInterface) -> Result<String> {
+    config.check_codable_types(ci)?;
     SwiftWrapper::new(config.clone(), ci)
         .render()
         .context("failed to render Swift library")
@@ -688,8 +735,7 @@ pub struct SwiftWrapper<'a> {
     ensure_init_fn_name: String,
 }
 impl<'a> SwiftWrapper<'a> {
-    pub fn new(mut config: Config, ci: &'a ComponentInterface) -> Self {
-        config.expand_codable_types(ci);
+    pub fn new(config: Config, ci: &'a ComponentInterface) -> Self {
         let type_renderer = TypeRenderer::new(&config, ci);
         let type_helper_code = type_renderer.render().unwrap();
         let type_imports = type_renderer.imports.into_inner();
@@ -1233,28 +1279,58 @@ pub mod filters {
 mod tests {
     use super::*;
 
+    fn codable_config(types: &str) -> Config {
+        toml::from_str(&format!(
+            "module_name = \"test\"\ngenerate_codable_types = [{types}]"
+        ))
+        .unwrap()
+    }
+
     #[test]
-    fn codable_types_include_nested_types() {
+    fn codable_types_only_listed_types() {
         let ci = ComponentInterface::from_webidl(
             r#"
             namespace test {};
             enum Inner { "A", "B" };
-            dictionary Middle { Inner inner; };
-            dictionary Outer { sequence<Middle> items; };
+            dictionary Outer { sequence<Inner> items; };
             dictionary Unrelated { string s; };
             "#,
             "test",
         )
         .unwrap();
-        let config: Config =
-            toml::from_str("module_name = \"test\"\ngenerate_codable_types = [\"Outer\"]").unwrap();
+        let config = codable_config(r#""Outer", "Inner", "Typo""#);
         let swift = generate_swift(&config, &ci).unwrap();
-        for name in ["Outer", "Middle"] {
-            assert!(swift.contains(&format!(
-                "public struct {name}: Equatable, Hashable, Codable {{"
-            )));
-        }
+        assert!(swift.contains("public struct Outer: Equatable, Hashable, Codable {"));
         assert!(swift.contains("public enum Inner: Equatable, Hashable, Codable {"));
         assert!(swift.contains("public struct Unrelated: Equatable, Hashable {"));
+    }
+
+    #[test]
+    fn codable_types_error_on_unlisted_nested_type_or_object() {
+        let ci = ComponentInterface::from_webidl(
+            r#"
+            namespace test {};
+            interface Obj { constructor(); };
+            enum Inner { "A", "B" };
+            dictionary Middle { Inner inner; };
+            dictionary Outer { sequence<Middle> items; };
+            dictionary WithObj { Obj obj; };
+            "#,
+            "test",
+        )
+        .unwrap();
+        let err = generate_swift(&codable_config(r#""Outer", "Middle", "WithObj""#), &ci)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("'Middle' references 'Inner', which must be added"),
+            "{err}"
+        );
+        assert!(
+            err.contains("'Outer' references 'Inner', which must be added"),
+            "{err}"
+        );
+        assert!(err.contains("'WithObj' references object 'Obj'"), "{err}");
+        assert!(!err.contains("references 'Middle'"), "{err}");
     }
 }

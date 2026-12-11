@@ -10,8 +10,9 @@
 
 ### What's New
 - Swift: the new `generate_codable_types` option makes selected records, enums and errors
-  conform to `Codable` without enabling `generate_codable_conformance` for every type. Types they
-  reference are included automatically.
+  conform to `Codable` without enabling `generate_codable_conformance` for every type. Records and
+  enums they reference must be listed too, and they can't reference objects; otherwise generation
+  fails.
 
 ### What's Fixed
 - A panic while dropping an async future is now caught, like other panics at the FFI boundary.
