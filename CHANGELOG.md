@@ -8,6 +8,12 @@
 
 [All changes in [[UnreleasedUniFFIVersion]]](https://github.com/mozilla/uniffi-rs/compare/v0.33.0...HEAD).
 
+### What's New
+- Swift: the new `generate_codable_types` option makes selected records, enums and errors
+  conform to `Codable` without enabling `generate_codable_conformance` for every type. Records and
+  enums they reference must be listed too, and they can't reference objects; otherwise generation
+  fails.
+
 ### What's Fixed
 - `[bindings.<language>.rename]` is now applied to the return type of constructors as well. 
   Previously the field kept referring to the pre-rename name, referencing a nonexistent class.

@@ -403,7 +403,7 @@ impl ComponentInterface {
     /// This method uses `iter_types` to iterate over the types contained within the given type,
     /// but additionally recurses into the definition of user-defined types like records and enums
     /// to yield the types that *they* contain.
-    fn iter_types_in_item<'a>(&'a self, item: &'a Type) -> impl Iterator<Item = &'a Type> + 'a {
+    pub fn iter_types_in_item<'a>(&'a self, item: &'a Type) -> impl Iterator<Item = &'a Type> + 'a {
         RecursiveTypeIterator::new(self, item)
     }
 
