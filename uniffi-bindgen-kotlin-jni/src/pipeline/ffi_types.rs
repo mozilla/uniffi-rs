@@ -82,10 +82,12 @@ pub const MAX_JVM_PARAMETER_SLOTS: usize = 255;
 ///
 /// Types that would need more slots than this are passed as a FFI buffer instead.
 ///
-/// This is much lower than [MAX_JVM_PARAMETER_SLOTS], since that limit is for the whole method.
-/// Functions can input several records and enums, and the generated functions add their own
-/// parameters, like a handle or a return pointer.
-pub const MAX_DECONSTRUCTED_SLOTS: usize = 32;
+/// This is slightly lower than [MAX_JVM_PARAMETER_SLOTS], since the generated functions add their
+/// own parameters to the FFI values of a type:
+///   * `this`, for the constructor of the deconstructed class
+///   * a return pointer or oneshot handle, when Kotlin returns the value to Rust
+///   * a flag, for each `Option` around the type
+pub const MAX_DECONSTRUCTED_SLOTS: usize = MAX_JVM_PARAMETER_SLOTS - 8;
 
 /// Knows the FFI types for each type
 #[derive(Default, Clone)]

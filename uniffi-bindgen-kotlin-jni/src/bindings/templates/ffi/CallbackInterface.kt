@@ -20,12 +20,17 @@ fun {{ meth.dispatch_fn_kt }}(
 {
     val uniffiObj = {{ cbi.handle_map_kt() }}.get(uniffiHandle)
 
+    {%- if let Some(args_buffer) = meth.callable.args_buffer %}
+    {%- filter indent(4) %}{% include "CallbackArgsBuffer.kt" %}{% endfilter %}
+    {%- endif %}
     {%- for arg in meth.callable.arguments %}
+    {%- if !arg.uses_buffer() %}
     val {{ arg.name_kt() }} = {{ arg.ty.lift_fn_kt() }}(
         {%- for ffi_arg in arg.ffi_args() %}
         {{ ffi_arg.name_kt() }},
         {%- endfor %}
     )
+    {%- endif %}
     {%- endfor %}
 
     {%- match meth.callable.throws_type() %}
@@ -86,12 +91,17 @@ fun {{ meth.dispatch_fn_kt }}(
         try {
             val uniffiObj = {{ cbi.handle_map_kt() }}.get(uniffiHandle)
 
+            {%- if let Some(args_buffer) = meth.callable.args_buffer %}
+            {%- filter indent(12) %}{% include "CallbackArgsBuffer.kt" %}{% endfilter %}
+            {%- endif %}
             {%- for arg in meth.callable.arguments %}
+            {%- if !arg.uses_buffer() %}
             val {{ arg.name_kt() }} = {{ arg.ty.lift_fn_kt() }}(
                 {%- for ffi_arg in arg.ffi_args() %}
                 {{ ffi_arg.name_kt() }},
                 {%- endfor %}
             )
+            {%- endif %}
             {%- endfor %}
 
             {%- match meth.callable.throws_type() %}

@@ -125,6 +125,11 @@ mod test {
     }
 
     #[test]
+    fn test_large_args() {
+        run_tests(test_dir(), "tests/large_args.swift");
+    }
+
+    #[test]
     fn test_udl() {
         run_tests(test_dir(), "tests/udl.swift");
     }
