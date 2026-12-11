@@ -303,7 +303,7 @@ impl Config {
     /// Fails if a type references an object or an unlisted record or enum from this crate.
     /// Prints warnings for unknown names and for records or enums from other crates, whose
     /// Swift config isn't checked here.
-    fn check_codable_types(&self, ci: &ComponentInterface) -> Result<()> {
+    pub(super) fn check_codable_types(&self, ci: &ComponentInterface) -> Result<()> {
         if self.generate_codable_conformance() {
             return Ok(());
         }
@@ -619,7 +619,6 @@ pub fn generate_header(config: &Config, ci: &ComponentInterface) -> Result<Strin
 
 /// Generate the swift source for a component
 pub fn generate_swift(config: &Config, ci: &ComponentInterface) -> Result<String> {
-    config.check_codable_types(ci)?;
     SwiftWrapper::new(config.clone(), ci)
         .render()
         .context("failed to render Swift library")
@@ -1319,7 +1318,8 @@ mod tests {
             "test",
         )
         .unwrap();
-        let err = generate_swift(&codable_config(r#""Outer", "Middle", "WithObj""#), &ci)
+        let err = codable_config(r#""Outer", "Middle", "WithObj""#)
+            .check_codable_types(&ci)
             .unwrap_err()
             .to_string();
         assert!(
