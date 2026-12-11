@@ -10,6 +10,7 @@ val args = createLargeArgs()
 assert(largeArgs(args.a, args.b, args.c, args.d, args.e, args.f) == args)
 assert(args.a.largeArgs(args.b, args.c, args.d, args.e, args.f) == args)
 assert(LargeArgsTestInterface().largeArgs(args.a, args.b, args.c, args.d, args.e, args.f) == args)
+assert(largeArgsWithRef(args.a, args.b, args.c, args.d, args.e, args.f, LargeArgsTestInterface()) == args)
 
 class CallbackImpl : TestLargeArgsCallbackInterface {
     override fun largeArgs(a: LargeRec, b: LargeRec, c: LargeRec, d: LargeRec, e: LargeRec, f: LargeRec): NestedLargeRec {

@@ -93,7 +93,7 @@ unsafe fn {{ meth.dispatch_fn_rs }}(
         {%- endif %}
 
         {%- if let Some(args_buffer) = meth.callable.args_buffer %}
-        // There are too many arguments to pass them directly, so they're packed in a FFI buffer
+        // There are too many arguments to pass them directly, so some are packed in a FFI buffer
         let uniffi_args_capacity = {{ args_buffer.size }};
         let uniffi_args_ptr = uniffi::ffibuffer::alloc(uniffi_args_capacity)?;
         {%- endif %}
@@ -118,7 +118,7 @@ unsafe fn {{ meth.dispatch_fn_rs }}(
             },
             {%- endif %}
             {%- for arg in meth.callable.arguments %}
-            {%- if arg.buffer_offset().is_none() %}
+            {%- if !arg.uses_buffer() %}
             {%- for (var, ffi_type) in arg.ty.ffi_values_rs(format!("uniffi_arg_lowered{}", arg.index)) %}
             uniffi_jni::jvalue {
                 {{ ffi_type.jvalue_field() }}: {{ var }},
@@ -191,7 +191,7 @@ async unsafe fn {{ meth.dispatch_fn_rs }}(
     let (uniffi_sender, uniffi_receiver) = uniffi::oneshot::channel::<uniffi::Result<{{ meth.callable.result.return_type_rs() }}>>();
     uniffi_jni::attach_current_thread(uniffi_get_global_jvm(), |uniffi_env| -> uniffi::Result<()> {
         {%- if let Some(args_buffer) = meth.callable.args_buffer %}
-        // There are too many arguments to pass them directly, so they're packed in a FFI buffer
+        // There are too many arguments to pass them directly, so some are packed in a FFI buffer
         let uniffi_args_capacity = {{ args_buffer.size }};
         let uniffi_args_ptr = uniffi::ffibuffer::alloc(uniffi_args_capacity)?;
         {%- endif %}
@@ -214,7 +214,7 @@ async unsafe fn {{ meth.dispatch_fn_rs }}(
                 j: uniffi_sender.into_raw().expose_provenance() as ::std::primitive::i64,
             },
             {%- for arg in meth.callable.arguments %}
-            {%- if arg.buffer_offset().is_none() %}
+            {%- if !arg.uses_buffer() %}
             {%- for (var, ffi_type) in arg.ty.ffi_values_rs(format!("uniffi_arg_lowered_{}", arg.index)) %}
             uniffi_jni::jvalue {
                 {{ ffi_type.jvalue_field() }}: {{ var }},
