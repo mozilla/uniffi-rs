@@ -179,7 +179,7 @@ pub struct Config {
     generate_case_iterable_conformance: Option<bool>,
     generate_codable_conformance: Option<bool>,
     #[serde(default)]
-    codable_types: HashSet<String>,
+    generate_codable_types: HashSet<String>,
     #[serde(default)]
     custom_types: HashMap<String, CustomTypeConfig>,
     #[serde(default)]
@@ -296,20 +296,20 @@ impl Config {
 
     /// Whether a specific record, enum or error should conform to `Codable`.
     fn is_codable(&self, name: &str) -> bool {
-        self.generate_codable_conformance() || self.codable_types.contains(name)
+        self.generate_codable_conformance() || self.generate_codable_types.contains(name)
     }
 
-    /// Add every record and enum reachable from `codable_types`, since `Codable` requires all members to be `Codable` too.
+    /// Add every record and enum reachable from `generate_codable_types`, since `Codable` requires all members to be `Codable` too.
     fn expand_codable_types(&mut self, ci: &ComponentInterface) {
         let roots: Vec<Type> = self
-            .codable_types
+            .generate_codable_types
             .iter()
             .filter_map(|name| ci.get_type(name))
             .collect();
         for root in &roots {
             for ty in ci.iter_types_in_item(root) {
                 if let Type::Record { name, .. } | Type::Enum { name, .. } = ty {
-                    self.codable_types.insert(name.clone());
+                    self.generate_codable_types.insert(name.clone());
                 }
             }
         }
@@ -1247,7 +1247,7 @@ mod tests {
         )
         .unwrap();
         let config: Config =
-            toml::from_str("module_name = \"test\"\ncodable_types = [\"Outer\"]").unwrap();
+            toml::from_str("module_name = \"test\"\ngenerate_codable_types = [\"Outer\"]").unwrap();
         let swift = generate_swift(&config, &ci).unwrap();
         for name in ["Outer", "Middle"] {
             assert!(swift.contains(&format!(
