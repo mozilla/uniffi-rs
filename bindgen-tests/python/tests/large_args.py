@@ -24,6 +24,12 @@ class TestLargeArgs(unittest.IsolatedAsyncioTestCase):
     def test_function(self):
         self.assertEqual(large_args(*self.arg_list), self.args)
 
+    def test_function_with_ref(self):
+        self.assertEqual(
+            large_args_with_ref(*self.arg_list, LargeArgsTestInterface()),
+            self.args,
+        )
+
     def test_record_method(self):
         self.assertEqual(self.args.a.large_args(*self.arg_list[1:]), self.args)
 

@@ -104,8 +104,23 @@ pub fn map_callable(
         None => ReturnFfi::Void,
     };
 
-    let mut allocator = ArgAllocator::default();
-    let mut receiver = match &kind {
+    // Parameters that the generated functions add to the arguments
+    let mut extra_parameter_slots = 0;
+    if matches!(kind, CallableKind::VTableMethod { .. }) {
+        if input.async_data.is_some() {
+            // Async callback methods input a oneshot handle.
+            // They also launch a coroutine that captures the parameters.  Kotlin compiles it to
+            // a class with a constructor that inputs `this`, the parameters and a continuation.
+            extra_parameter_slots += FfiType::Int64.jvm_parameter_slots() + 2;
+        } else if matches!(return_ffi, ReturnFfi::Deconstruct { .. }) || throws_type.is_some() {
+            // Sync callback methods input a return pointer, unless they return a primitive value
+            // or nothing and can't throw.
+            extra_parameter_slots += FfiType::Int64.jvm_parameter_slots();
+        }
+    }
+
+    let mut allocator = ArgAllocator::new(extra_parameter_slots);
+    let receiver = match &kind {
         CallableKind::Method {
             self_type,
             takes_self_by_arc,
@@ -119,7 +134,7 @@ pub fn map_callable(
             Some(Argument {
                 ty: self_type.clone(),
                 pass_by,
-                ffi: argument_ffi(self_type, pass_by, true, &mut allocator),
+                ffi: argument_ffi(self_type, pass_by, true, &mut allocator, context)?,
                 index: allocator.next_arg_index(),
                 name: "".into(),
                 orig_name: "".into(),
@@ -141,7 +156,7 @@ pub fn map_callable(
             Some(Argument {
                 ty: self_type.clone(),
                 pass_by,
-                ffi: argument_ffi(self_type, pass_by, true, &mut allocator),
+                ffi: argument_ffi(self_type, pass_by, true, &mut allocator, context)?,
                 index: allocator.next_arg_index(),
                 name: "".into(),
                 orig_name: "".into(),
@@ -152,62 +167,8 @@ pub fn map_callable(
         _ => None,
     };
 
-    let mut arguments = map_arguments(input.arguments, &mut allocator, context)?;
-
-    // Parameters that the generated functions add to the arguments
-    let mut extra_parameter_slots = 0;
-    if matches!(kind, CallableKind::VTableMethod { .. }) {
-        if input.async_data.is_some() {
-            // Async callback methods input a oneshot handle.
-            // They also launch a coroutine that captures the parameters.  Kotlin compiles it to
-            // a class with a constructor that inputs `this`, the parameters and a continuation.
-            extra_parameter_slots += FfiType::Int64.jvm_parameter_slots() + 2;
-        } else if matches!(return_ffi, ReturnFfi::Deconstruct { .. }) || throws_type.is_some() {
-            // Sync callback methods input a return pointer, unless they return a primitive value
-            // or nothing and can't throw.
-            extra_parameter_slots += FfiType::Int64.jvm_parameter_slots();
-        }
-    }
-
-    let mut args_buffer = None;
-    if argument_slots(&receiver, &arguments) + extra_parameter_slots
-        > ffi_types::MAX_JVM_PARAMETER_SLOTS
-    {
-        // Pass the arguments in a single FFI buffer, as if they were the fields of one large
-        // record.
-        let ffi_arg = FfiArgument {
-            name: "uniffi_args_buffer".into(),
-            ty: FfiType::ByteBuffer,
-        };
-        let mut layout_builder = FfiBufferLayoutBuilder::new();
-        let buffer_receiver = match kind {
-            // Callback methods always input the receiver as a handle
-            CallableKind::VTableMethod { .. } => None,
-            _ => receiver.as_mut(),
-        };
-        for arg in buffer_receiver.into_iter().chain(&mut arguments) {
-            // Arguments with custom lift/lower functions are still passed directly.
-            // These only take a single FFI argument each.
-            if matches!(arg.ffi, ArgumentFfi::Standard { .. }) {
-                arg.ffi = ArgumentFfi::Buffer {
-                    offset: layout_builder.extend(&arg.ty.ty, context)?,
-                };
-            }
-        }
-        let parameter_slots = argument_slots(&receiver, &arguments)
-            + ffi_arg.ty.jvm_parameter_slots()
-            + extra_parameter_slots;
-        if parameter_slots > ffi_types::MAX_JVM_PARAMETER_SLOTS {
-            bail!(
-                "{fully_qualified_name_rs} needs {parameter_slots} JVM parameter slots for its arguments, the maximum is {}",
-                ffi_types::MAX_JVM_PARAMETER_SLOTS,
-            );
-        }
-        args_buffer = Some(ArgsBuffer {
-            ffi_arg,
-            size: layout_builder.size(),
-        });
-    }
+    let arguments = map_arguments(input.arguments, &mut allocator, context)?;
+    let args_buffer = allocator.finish(&fully_qualified_name_rs)?;
 
     Ok(Callable {
         fully_qualified_name_rs,
@@ -227,22 +188,19 @@ pub fn map_callable(
     })
 }
 
-/// Number of JVM parameter slots needed to pass the arguments of a callable
-fn argument_slots(receiver: &Option<Argument>, arguments: &[Argument]) -> usize {
-    ffi_types::jvm_parameter_slots(
-        receiver
-            .iter()
-            .chain(arguments)
-            .flat_map(|a| a.ffi_args())
-            .map(|ffi_arg| &ffi_arg.ty),
-    )
-}
-
 fn map_arguments(
     input: Vec<general::Argument>,
     allocator: &mut ArgAllocator,
     context: &Context,
 ) -> Result<Vec<Argument>> {
+    // Arguments that are passed by reference can use a custom FFI, which is never packed in the
+    // FFI buffer.  Keep slots free for them, the custom FFIs take at most 2 each.
+    let by_ref_count = input
+        .iter()
+        .filter(|arg| !matches!(arg.pass_by, PassBy::Value))
+        .count();
+    allocator.reserve_slots(by_ref_count * FfiType::Int64.jvm_parameter_slots());
+
     input
         .into_iter()
         .map(|arg| {
@@ -253,7 +211,7 @@ fn map_arguments(
                 orig_name: arg.orig_name,
                 index: allocator.next_arg_index(),
                 optional: arg.optional,
-                ffi: argument_ffi(&ty, arg.pass_by, false, allocator),
+                ffi: argument_ffi(&ty, arg.pass_by, false, allocator, context)?,
                 ty,
                 pass_by: arg.pass_by,
                 default: arg.default.map_node(context)?,
@@ -267,9 +225,10 @@ fn argument_ffi(
     pass_by: PassBy,
     receiver: bool,
     allocator: &mut ArgAllocator,
-) -> ArgumentFfi {
+    context: &Context,
+) -> Result<ArgumentFfi> {
     let id = ty.id;
-    match (&ty.ty, pass_by) {
+    Ok(match (&ty.ty, pass_by) {
         (Type::Interface { imp, .. }, PassBy::Ref { is_arc: false })
             if !imp.has_callback_interface() =>
         {
@@ -328,10 +287,8 @@ fn argument_ffi(
                 type_kt: "java.nio.ByteBuffer".into(),
             }
         }
-        _ => ArgumentFfi::Standard {
-            ffi_args: allocator.create_ffi_args(&ty.ffi_types),
-        },
-    }
+        _ => allocator.standard_ffi(ty, context)?,
+    })
 }
 
 impl Callable {
@@ -525,6 +482,11 @@ impl Argument {
         }
     }
 
+    /// Is the argument packed in the FFI buffer for the arguments?
+    pub fn uses_buffer(&self) -> bool {
+        matches!(self.ffi, ArgumentFfi::Buffer { .. })
+    }
+
     /// Offset of the argument in the FFI buffer for the arguments, if it's passed that way
     pub fn buffer_offset(&self) -> Option<usize> {
         match &self.ffi {
@@ -607,14 +569,42 @@ impl Argument {
 }
 
 /// Generates FFI argument names and argument indexes for callables
-#[derive(Default)]
+///
+/// It also decides if an argument is passed directly or packed in the FFI buffer for the
+/// arguments, see [ArgsBuffer].
 struct ArgAllocator {
     arg_count: usize,
     ffi_arg_count: usize,
+    /// JVM parameter slots used so far
+    used_slots: usize,
+    /// JVM parameter slots that are kept free for FFI arguments that are always passed directly
+    reserved_slots: usize,
+    /// Layout of the arguments that are packed in the FFI buffer
+    buffer_layout: Option<FfiBufferLayoutBuilder>,
 }
 
 impl ArgAllocator {
+    /// `extra_parameter_slots` is the number of JVM parameter slots that the generated functions
+    /// use for parameters other than the arguments.
+    fn new(extra_parameter_slots: usize) -> Self {
+        Self {
+            arg_count: 0,
+            ffi_arg_count: 0,
+            used_slots: extra_parameter_slots,
+            // The FFI buffer needs a slot, if any argument is packed in it
+            reserved_slots: FfiType::ByteBuffer.jvm_parameter_slots(),
+            buffer_layout: None,
+        }
+    }
+
+    /// Keep JVM parameter slots free for FFI arguments that are always passed directly
+    fn reserve_slots(&mut self, slots: usize) {
+        self.reserved_slots += slots;
+    }
+
+    /// Create FFI arguments that are always passed directly
     fn create_ffi_args(&mut self, ffi_types: &[FfiType]) -> Vec<FfiArgument> {
+        self.used_slots += ffi_types::jvm_parameter_slots(ffi_types);
         ffi_types
             .iter()
             .map(|ffi_type| FfiArgument {
@@ -622,6 +612,46 @@ impl ArgAllocator {
                 ty: *ffi_type,
             })
             .collect()
+    }
+
+    /// FFI for an argument that uses the standard lift and lower functions
+    ///
+    /// The argument is passed directly if there are enough JVM parameter slots left for it,
+    /// otherwise it's packed in the FFI buffer.
+    fn standard_ffi(&mut self, ty: &TypeNode, context: &Context) -> Result<ArgumentFfi> {
+        let slots = ffi_types::jvm_parameter_slots(&ty.ffi_types);
+        if self.used_slots + slots + self.reserved_slots <= ffi_types::MAX_JVM_PARAMETER_SLOTS {
+            Ok(ArgumentFfi::Standard {
+                ffi_args: self.create_ffi_args(&ty.ffi_types),
+            })
+        } else {
+            let layout = self
+                .buffer_layout
+                .get_or_insert_with(FfiBufferLayoutBuilder::new);
+            Ok(ArgumentFfi::Buffer {
+                offset: layout.extend(&ty.ty, context)?,
+            })
+        }
+    }
+
+    /// Get the FFI buffer for the arguments, if any of them were packed in it
+    fn finish(self, callable_name: &str) -> Result<Option<ArgsBuffer>> {
+        let args_buffer = self.buffer_layout.map(|layout| ArgsBuffer {
+            ffi_arg: FfiArgument {
+                name: "uniffi_args_buffer".into(),
+                ty: FfiType::ByteBuffer,
+            },
+            size: layout.size(),
+        });
+        let parameter_slots = self.used_slots
+            + ffi_types::jvm_parameter_slots(args_buffer.iter().map(|b| &b.ffi_arg.ty));
+        if parameter_slots > ffi_types::MAX_JVM_PARAMETER_SLOTS {
+            bail!(
+                "{callable_name} needs {parameter_slots} JVM parameter slots for its arguments, the maximum is {}",
+                ffi_types::MAX_JVM_PARAMETER_SLOTS,
+            );
+        }
+        Ok(args_buffer)
     }
 
     fn next_ffi_arg_name(&mut self) -> String {

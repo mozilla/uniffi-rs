@@ -42,6 +42,21 @@ pub fn large_args(
     NestedLargeRec { a, b, c, d, e, f }
 }
 
+// The last argument is passed by reference.
+// Bindings may need to pass it differently than the ones before it.
+#[uniffi::export]
+pub fn large_args_with_ref(
+    a: LargeRec,
+    b: LargeRec,
+    c: LargeRec,
+    d: LargeRec,
+    e: LargeRec,
+    f: LargeRec,
+    interface: &LargeArgsTestInterface,
+) -> NestedLargeRec {
+    interface.large_args(a, b, c, d, e, f)
+}
+
 #[uniffi::export]
 pub async fn async_large_args(
     a: LargeRec,

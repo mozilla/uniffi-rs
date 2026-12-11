@@ -11,6 +11,10 @@ assert(args.a.largeArgs(b: args.b, c: args.c, d: args.d, e: args.e, f: args.f) =
 assert(
     LargeArgsTestInterface().largeArgs(
         a: args.a, b: args.b, c: args.c, d: args.d, e: args.e, f: args.f) == args)
+assert(
+    largeArgsWithRef(
+        a: args.a, b: args.b, c: args.c, d: args.d, e: args.e, f: args.f,
+        interface: LargeArgsTestInterface()) == args)
 
 final class CallbackImpl: TestLargeArgsCallbackInterface, @unchecked Sendable {
     func largeArgs(

@@ -1,5 +1,5 @@
 {%- if let Some(args_buffer) = callable.args_buffer %}
-// There are too many arguments to pass them directly, so they're packed in a FFI buffer
+// There are too many arguments to pass them directly, so some are packed in a FFI buffer
 val uniffiArgsBuffer = uniffi.Scaffolding.ffiBufferAlloc({{ args_buffer.size }}).order(java.nio.ByteOrder.nativeOrder())
 {%- endif %}
 {%- for arg in callable.arguments_including_receiver() %}
@@ -12,7 +12,7 @@ val uniffiArgLowered{{ arg.index }} = {{ package.name }}.uniffi.{{ arg.lower_fn_
 
 val uniffiReturn = {{ package.name }}.uniffi.Scaffolding.{{ jni_method_name }}(
     {%- for arg in callable.arguments_including_receiver() %}
-    {%- if arg.buffer_offset().is_none() %}
+    {%- if !arg.uses_buffer() %}
     {%- for (var, _) in arg.ty.ffi_values_kt(format!("uniffiArgLowered{}", arg.index)) %}
     {{ var }},
     {%- endfor %}
