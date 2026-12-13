@@ -86,6 +86,8 @@ pub enum ErrorKind {
     MissingSelfType,
     #[error("Invalid self type")]
     InvalidSelfType,
+    #[error("Methods can't take `self` by value")]
+    SelfByValue,
     #[error("Invalid return type")]
     InvalidReturnType,
     #[error("Invalid argument name")]
@@ -203,6 +205,9 @@ impl Error {
                     "Does the item come from a non-UniFFI crate?".into(),
                 ]
             }
+            ErrorKind::SelfByValue => {
+                vec!["Use `&self` instead.".into()]
+            }
             _ => vec![],
         }
     }
@@ -268,6 +273,13 @@ mod tests {
     fn test_error_through_type_alias() {
         let ir = Ir::new_for_test(&["error_through_type_alias"]);
         let expected = expect_test::expect_file!["./expect/error_through_type_alias.txt"];
+        expected.assert_eq(&format!("{:#?}", ir.into_metadata_group_map().unwrap_err()));
+    }
+
+    #[test]
+    fn test_self_by_value() {
+        let ir = Ir::new_for_test(&["self_by_value"]);
+        let expected = expect_test::expect_file!["./expect/self_by_value.txt"];
         expected.assert_eq(&format!("{:#?}", ir.into_metadata_group_map().unwrap_err()));
     }
 

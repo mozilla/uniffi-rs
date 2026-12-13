@@ -410,6 +410,7 @@ impl<'ir> RPath<'ir> {
             Type::Arc(ty) if ty.is_self() => Ok(SelfType {
                 takes_self_by_arc: true,
             }),
+            ty if ty.is_self() => Err(Error::new(self.file_id(), syn_ty.span(), SelfByValue)),
             _ => Err(Error::new(self.file_id(), syn_ty.span(), InvalidSelfType)),
         }
     }
