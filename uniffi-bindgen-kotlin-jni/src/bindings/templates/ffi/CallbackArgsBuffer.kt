@@ -9,7 +9,7 @@ val {{ arg.name_kt() }}: {{ arg.ty.type_kt }}
 val uniffiArgsBuffer = {{ args_buffer.ffi_arg.name_kt() }}!!.order(java.nio.ByteOrder.nativeOrder())
 try {
     {%- for arg in meth.callable.arguments %}
-    {%- if let Some(offset) = arg.buffer_offset() %}
+    {%- if let ArgumentFfi::Buffer { offset } = arg.ffi %}
     {{ arg.name_kt() }} = {{ arg.ty.read_fn_kt() }}(uniffiArgsBuffer, {{ offset }})
     {%- endif %}
     {%- endfor %}

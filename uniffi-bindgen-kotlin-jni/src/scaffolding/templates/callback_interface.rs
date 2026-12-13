@@ -98,7 +98,7 @@ unsafe fn {{ meth.dispatch_fn_rs }}(
         let uniffi_args_ptr = uniffi::ffibuffer::alloc(uniffi_args_capacity)?;
         {%- endif %}
         {%- for arg in meth.callable.arguments %}
-        {%- if let Some(offset) = arg.buffer_offset() %}
+        {%- if let ArgumentFfi::Buffer { offset } = arg.ffi %}
         {{ arg.ty.write_fn_rs() }}(uniffi_args_ptr.add({{ offset }}), {{ arg.name_rs() }})?;
         {%- else %}
         let uniffi_arg_lowered{{ arg.index }} = {{ arg.ty.lower_fn_rs() }}(uniffi_env, {{ arg.name_rs() }})?;
@@ -196,7 +196,7 @@ async unsafe fn {{ meth.dispatch_fn_rs }}(
         let uniffi_args_ptr = uniffi::ffibuffer::alloc(uniffi_args_capacity)?;
         {%- endif %}
         {%- for arg in meth.callable.arguments %}
-        {%- if let Some(offset) = arg.buffer_offset() %}
+        {%- if let ArgumentFfi::Buffer { offset } = arg.ffi %}
         {{ arg.ty.write_fn_rs() }}(uniffi_args_ptr.add({{ offset }}), {{ arg.name_rs() }})?;
         {%- else %}
         let uniffi_arg_lowered_{{ arg.index }} = {{ arg.ty.lower_fn_rs() }}(uniffi_env, {{ arg.name_rs() }})?;

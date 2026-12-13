@@ -21,7 +21,7 @@ unsafe extern "system" fn Java_{{ package.jni_symbol_name() }}_uniffi_Scaffoldin
             // Read those before handling any errors, this way the buffer is always freed.
             let (uniffi_args_ptr, uniffi_args_capacity) = uniffi_jni::lift_buffer(uniffi_env, {{ args_buffer.ffi_arg.name_rs() }})?;
             {%- for arg in callable.arguments_including_receiver() %}
-            {%- if let Some(offset) = arg.buffer_offset() %}
+            {%- if let ArgumentFfi::Buffer { offset } = arg.ffi %}
             let uniffi_lift_result_{{ loop.index0 }} = {{ arg.ty.read_fn_rs() }}(uniffi_args_ptr.add({{ offset }}));
             {%- endif %}
             {%- endfor %}
@@ -169,7 +169,7 @@ unsafe extern "system" fn Java_{{ package.jni_symbol_name() }}_uniffi_Scaffoldin
             // Read those before handling any errors, this way the buffer is always freed.
             let (uniffi_args_ptr, uniffi_args_capacity) = uniffi_jni::lift_buffer(uniffi_env, {{ args_buffer.ffi_arg.name_rs() }})?;
             {%- for arg in callable.arguments_including_receiver() %}
-            {%- if let Some(offset) = arg.buffer_offset() %}
+            {%- if let ArgumentFfi::Buffer { offset } = arg.ffi %}
             let uniffi_lift_result_{{ arg.index }} = {{ arg.ty.read_fn_rs() }}(uniffi_args_ptr.add({{ offset }}));
             {%- endif %}
             {%- endfor %}
