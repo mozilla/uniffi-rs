@@ -73,9 +73,9 @@ To avoid this, we fall back to FFI buffers, see "FFI buffers" below:
 * If the arguments of a function need more than 255 slots,
   then the ones that don't fit are packed in a single FFI buffer,
   as if they were the fields of a record.
-  Arguments are passed directly while there are slots left for them, in the order they're declared.
   Arguments that use the optimizations from "Receivers and ByRef" are always passed directly,
-  so slots are kept free for the arguments that are passed by reference.
+  so they get their slots first.
+  The other arguments are passed directly while there are slots left for them, in the order they're declared.
 
 Returning deconstructable types requires special handling that varies by the call type.
 See notes on "Returning deconstructed types" below for details.
@@ -132,6 +132,12 @@ There's also a JNI function to consume a box handle
 and return the inner value.
 
 ## Call details
+
+FFI buffer handling is the same for all calls:
+
+* The callee frees the FFI buffers passed in.
+  This covers both individual arguments and the buffer for the arguments that don't fit in the parameters.
+* The caller frees the FFI buffers for the value or error that the callee returns.
 
 ### Kotlin -> Rust sync call
 

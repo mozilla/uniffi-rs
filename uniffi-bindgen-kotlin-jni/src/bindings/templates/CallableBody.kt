@@ -3,7 +3,7 @@
 val uniffiArgsBuffer = uniffi.Scaffolding.ffiBufferAlloc({{ args_buffer.size }}).order(java.nio.ByteOrder.nativeOrder())
 {%- endif %}
 {%- for arg in callable.arguments_including_receiver() %}
-{%- if let Some(offset) = arg.buffer_offset() %}
+{%- if let ArgumentFfi::Buffer { offset } = arg.ffi %}
 {{ package.name }}.uniffi.{{ arg.ty.write_fn_kt() }}(uniffiArgsBuffer, {{ offset }}, {{ arg.name_kt() }})
 {%- else %}
 val uniffiArgLowered{{ arg.index }} = {{ package.name }}.uniffi.{{ arg.lower_fn_kt() }}({{ arg.name_kt() }})
