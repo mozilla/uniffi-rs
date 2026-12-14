@@ -8,6 +8,11 @@
 
 [All changes in [[UnreleasedUniFFIVersion]]](https://github.com/mozilla/uniffi-rs/compare/v0.33.0...HEAD).
 
+### What's New?
+- Kotlin bindings can now annotate records and enums with `@kotlinx.serialization.Serializable`
+  using `generate_serializable_annotation = true` in the configuration.  Like Swift's `Codable` support,
+  serialization in Kotlin may give different results than serialization in Rust.
+
 ### What's Fixed
 - `[bindings.<language>.rename]` is now applied to the return type of constructors as well. 
   Previously the field kept referring to the pre-rename name, referencing a nonexistent class.

@@ -1,5 +1,5 @@
 [package]
-name = "uniffi-fixture-swift-codable"
+name = "uniffi-fixture-serialization"
 version = "0.22.0"
 edition = "2021"
 license = "MPL-2.0"
@@ -7,7 +7,7 @@ publish = false
 
 [lib]
 crate-type = ["lib", "cdylib"]
-name = "uniffi_swift_codable"
+name = "uniffi_serialization"
 
 [dependencies]
 uniffi = { workspace = true }

@@ -5,11 +5,15 @@
 // and `sealed class` for the general case.
 #}
 
+{%- let should_generate_serializable = config.generate_serializable_annotation && e|is_serializable(ci, config) %}
 {%- if e.is_flat() %}
 
 {%- call kt::docstring(e, 0) %}{% endcall %}
 {% match e.variant_discr_type() %}
 {% when None %}
+{%- if should_generate_serializable -%}
+@kotlinx.serialization.Serializable
+{%- endif %}
 enum class {{ type_name }} {
     {% for variant in e.variants() -%}
     {%- call kt::docstring(variant, 4) %}{% endcall %}
@@ -26,6 +30,9 @@ enum class {{ type_name }} {
     companion object
 }
 {% when Some(variant_discr_type) %}
+{%- if should_generate_serializable -%}
+@kotlinx.serialization.Serializable
+{%- endif %}
 enum class {{ type_name }}(val value: {{ variant_discr_type|type_name(ci) }}) {
     {% for variant in e.variants() -%}
     {%- call kt::docstring(variant, 4) %}{% endcall %}
@@ -67,6 +74,9 @@ public object {{ e|ffi_converter_name }}: FfiConverterRustBuffer<{{ type_name }}
 {% else %}
 
 {%- call kt::docstring(e, 0) %}{% endcall %}
+{%- if should_generate_serializable -%}
+@kotlinx.serialization.Serializable
+{%- endif %}
 sealed class {{ type_name }}{% if contains_object_references %}: Disposable {% endif %}
 {%- let uniffi_trait_methods = e.uniffi_trait_methods() -%}
 {%- if uniffi_trait_methods.ord_cmp.is_some() -%}
@@ -74,6 +84,9 @@ sealed class {{ type_name }}{% if contains_object_references %}: Disposable {% e
 {%- endif %} {
     {% for variant in e.variants() -%}
     {%- call kt::docstring(variant, 4) %}{% endcall %}
+    {%- if should_generate_serializable %}
+    @kotlinx.serialization.Serializable
+    {%- endif %}
     {% if !variant.has_fields() -%}
     object {{ variant|type_name(ci) }} : {{ type_name }}()
     {% else -%}

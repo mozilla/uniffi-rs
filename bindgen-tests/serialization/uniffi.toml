@@ -1,0 +1,10 @@
+[bindings.kotlin]
+generate_serializable_annotation = true
+
+[bindings.kotlin.custom_types.Guid]
+type_name = "java.util.UUID"
+lift = "java.util.UUID.fromString({})"
+lower = "{}.toString()"
+
+[bindings.swift]
+generate_codable_conformance = true
