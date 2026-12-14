@@ -1,0 +1,4 @@
+[bindings.swift]
+module_name = "SeparateModules"
+# Compile each crate's Swift file into its own module: import the modules of the external types used.
+generate_module_imports = true

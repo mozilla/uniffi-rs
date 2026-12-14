@@ -47,6 +47,8 @@ members = [
   "bindgen-tests/swift/omit-labels",
   "bindgen-tests/swift/bridging-header-compile",
   "bindgen-tests/swift/link-frameworks",
+  "bindgen-tests/swift/separate-modules",
+  "bindgen-tests/swift/separate-modules-source",
 
   "fixtures/benchmarks",
   "fixtures/coverall",

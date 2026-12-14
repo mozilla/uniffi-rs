@@ -49,6 +49,9 @@
   take the status as a pointer into a reusable per-thread buffer, and a `Structure` is only built
   when the call fails. This removes most of the overhead of a call that passes and returns only
   primitives or objects (see [#3011](https://github.com/mozilla/uniffi-rs/issues/3011)).
+- Swift: the new `generate_module_imports` option imports the Swift module of each external type's
+  crate, so that each crate's generated `.swift` file can be compiled into its own Swift module
+  rather than all of them into one. In library mode each crate's module is its `module_name`.
 
 ### What's Fixed
 - The `wasm-unstable-single-threaded` feature now applies to every WASM target (`target_family = "wasm"`),

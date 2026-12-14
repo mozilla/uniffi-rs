@@ -1,0 +1,17 @@
+[package]
+name = "uniffi-fixture-swift-separate-modules-source"
+version = "0.22.0"
+edition = "2021"
+license = "MPL-2.0"
+publish = false
+
+[lib]
+crate-type = ["lib", "cdylib"]
+name = "uniffi_swift_separate_modules_source"
+
+[dependencies]
+thiserror = "2"
+uniffi = { workspace = true }
+
+[features]
+ffi-trace = ["uniffi/ffi-trace"]

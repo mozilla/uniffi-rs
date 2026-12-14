@@ -1,0 +1,25 @@
+[package]
+name = "uniffi-fixture-swift-separate-modules"
+version = "0.22.0"
+edition = "2021"
+license = "MPL-2.0"
+publish = false
+
+[package.metadata.uniffi.testing]
+external-crates = [
+    "uniffi-fixture-swift-separate-modules-source",
+]
+
+[lib]
+crate-type = ["lib", "cdylib"]
+name = "uniffi_swift_separate_modules"
+
+[dependencies]
+uniffi = { workspace = true }
+uniffi-fixture-swift-separate-modules-source = { path = "../separate-modules-source" }
+
+[dev-dependencies]
+uniffi = { workspace = true, features = ["bindgen-tests"] }
+
+[features]
+ffi-trace = ["uniffi/ffi-trace"]
