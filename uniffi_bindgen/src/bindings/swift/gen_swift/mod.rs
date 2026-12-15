@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Debug;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use askama::Template;
 
 use heck::{ToLowerCamelCase, ToShoutySnakeCase, ToUpperCamelCase};
@@ -179,6 +179,8 @@ pub struct Config {
     generate_case_iterable_conformance: Option<bool>,
     generate_codable_conformance: Option<bool>,
     #[serde(default)]
+    enum_string_raw_values: HashSet<String>,
+    #[serde(default)]
     custom_types: HashMap<String, CustomTypeConfig>,
     #[serde(default)]
     link_frameworks: Vec<String>,
@@ -290,6 +292,33 @@ impl Config {
     /// Whether to make generated records, enums and errors conform to `Codable`. Default: false.
     pub fn generate_codable_conformance(&self) -> bool {
         self.generate_codable_conformance.unwrap_or(false)
+    }
+
+    /// Whether an enum should have a `String` raw type, with the variant names as raw values.
+    pub fn has_string_raw_values(&self, name: &str) -> bool {
+        self.enum_string_raw_values.contains(name)
+    }
+
+    /// Check that every enum in `enum_string_raw_values` can have a `String` raw type.
+    fn check_enum_string_raw_values(&self, ci: &ComponentInterface) -> Result<()> {
+        let mut names: Vec<&String> = self.enum_string_raw_values.iter().collect();
+        names.sort();
+        for name in names {
+            match ci.get_enum_definition(name) {
+                Some(_) if ci.is_name_used_as_error(name) => {
+                    bail!("enum_string_raw_values: '{name}' is an error")
+                }
+                Some(e) if e.contains_variant_fields() => {
+                    bail!("enum_string_raw_values: '{name}' has variants with fields")
+                }
+                Some(e) if e.variant_discr_type().is_some() => {
+                    bail!("enum_string_raw_values: '{name}' already has an integer repr")
+                }
+                Some(_) => {}
+                None => bail!("enum_string_raw_values: '{name}' is not an enum in this component"),
+            }
+        }
+        Ok(())
     }
 
     /// Extra frameworks to link this Swift module against. This is populated in the modulemap file,
@@ -550,6 +579,7 @@ pub fn generate_header(config: &Config, ci: &ComponentInterface) -> Result<Strin
 
 /// Generate the swift source for a component
 pub fn generate_swift(config: &Config, ci: &ComponentInterface) -> Result<String> {
+    config.check_enum_string_raw_values(ci)?;
     SwiftWrapper::new(config.clone(), ci)
         .render()
         .context("failed to render Swift library")
@@ -1202,5 +1232,52 @@ pub mod filters {
         _: &dyn askama::Values,
     ) -> Result<(String, String), askama::Error> {
         Ok(SwiftCodeOracle.object_names(obj))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ci() -> ComponentInterface {
+        ComponentInterface::from_webidl(
+            r#"
+            namespace test {};
+            enum Simple { "One", "Two" };
+            [Enum] interface WithFields { A(string s); B(); };
+            [Error] enum Err { "Oops" };
+            "#,
+            "test",
+        )
+        .unwrap()
+    }
+
+    fn config(names: &str) -> Config {
+        toml::from_str(&format!(
+            "module_name = \"test\"\nenum_string_raw_values = [{names}]"
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn enum_string_raw_values() {
+        let swift = generate_swift(&config(r#""Simple""#), &ci()).unwrap();
+        assert!(swift.contains("public enum Simple: String, Equatable, Hashable {"));
+        assert!(swift.contains(r#"case one = "One""#));
+        assert!(swift.contains(r#"case two = "Two""#));
+    }
+
+    #[test]
+    fn enum_string_raw_values_rejects_invalid_enums() {
+        for (name, msg) in [
+            ("WithFields", "has variants with fields"),
+            ("Err", "is an error"),
+            ("Typo", "is not an enum"),
+        ] {
+            let err = generate_swift(&config(&format!("\"{name}\"")), &ci())
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains(msg), "{err}");
+        }
     }
 }

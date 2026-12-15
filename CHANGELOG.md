@@ -8,6 +8,10 @@
 
 [All changes in [[UnreleasedUniFFIVersion]]](https://github.com/mozilla/uniffi-rs/compare/v0.33.0...HEAD).
 
+### What's New
+- Swift: new `enum_string_raw_values` config to generate simple enums with a `String` raw type,
+  using the Rust variant names as raw values.
+
 ### What's Fixed
 - `[bindings.<language>.rename]` is now applied to the return type of constructors as well. 
   Previously the field kept referring to the pre-rename name, referencing a nonexistent class.
