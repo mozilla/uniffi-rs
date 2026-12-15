@@ -8,6 +8,17 @@ pub mod shared {
     pub struct Shared;
 }
 
+// `remote_types` declares a remote type for this one
+pub enum CallbackError {
+    Unexpected { reason: String },
+}
+
+impl From<uniffi::UnexpectedUniFFICallbackError> for CallbackError {
+    fn from(e: uniffi::UnexpectedUniFFICallbackError) -> Self {
+        Self::Unexpected { reason: e.reason }
+    }
+}
+
 pub mod consumer {
     use remote_lib::Host;
 

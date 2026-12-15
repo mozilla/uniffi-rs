@@ -61,6 +61,14 @@ pub mod parsed {
         pub name: String,
     }
 
+    // `remote_types2` uses UniFFI, but it doesn't export this one
+    use remote_types2::CallbackError;
+
+    #[uniffi::remote(Error)]
+    pub enum CallbackError {
+        Unexpected { reason: String },
+    }
+
     pub type Port = remote_lib::PortNumber;
 
     uniffi::custom_type!(Port, u16, {
