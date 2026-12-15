@@ -75,3 +75,17 @@ pub enum ExternalError {
     #[error("Boom")]
     Boom,
 }
+
+/// Not a UniFFI type, `uniffi-bindgen-tests` declares a remote type for it
+#[derive(thiserror::Error, Debug)]
+pub enum RemoteError {
+    #[error("Unexpected: {reason}")]
+    Unexpected { reason: String },
+}
+
+// The orphan rule only allows this impl in the crate that defines the error
+impl From<uniffi::UnexpectedUniFFICallbackError> for RemoteError {
+    fn from(e: uniffi::UnexpectedUniFFICallbackError) -> Self {
+        Self::Unexpected { reason: e.reason }
+    }
+}
