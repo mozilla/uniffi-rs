@@ -60,6 +60,9 @@ Other crates need their own declaration or `use_remote_type!` before they can us
 `use_remote_type!` needs the path to the remote type declaration.
 A path to the original item or to a type alias is skipped.
 
+If the crate that defines the original item implements `From<uniffi::UnexpectedUniFFICallbackError>` for it,
+then the remote types use that impl.
+
 # What works
 
 * `#[derive(uniffi::Record)]`, `#[derive(uniffi::Enum)]` and `#[derive(uniffi::Object)]`

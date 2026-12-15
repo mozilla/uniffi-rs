@@ -90,3 +90,23 @@ pub fn roundtrip_local_url(url: LocalUrl) -> LocalUrl {
 pub fn roundtrip_mid_rec(rec: MidRec) -> MidRec {
     rec
 }
+
+pub use ext_types::RemoteError;
+
+#[uniffi::remote(Error)]
+pub enum RemoteError {
+    Unexpected { reason: String },
+}
+
+/// Callback interface that throws a remote error
+#[uniffi::export(callback_interface)]
+pub trait TestRemoteErrorCallback {
+    fn get_value(&self) -> Result<u32, RemoteError>;
+}
+
+#[uniffi::export]
+pub fn invoke_test_remote_error_callback_get_value(
+    cbi: Box<dyn TestRemoteErrorCallback>,
+) -> Result<u32, RemoteError> {
+    cbi.get_value()
+}
