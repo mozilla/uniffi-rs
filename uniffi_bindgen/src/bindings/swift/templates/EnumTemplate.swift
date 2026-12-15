@@ -2,6 +2,13 @@
 {%- let uniffi_trait_methods = e.uniffi_trait_methods() %}
 {% match e.variant_discr_type() %}
 {% when None %}
+{% if config.has_string_raw_values(e.name()) %}
+public enum {{ type_name }}: String, {{ config.conformance_list_for_enum(e, contains_object_references) }} {
+    {% for variant in e.variants() %}
+    {%- call swift::docstring(variant, 4) %}{% endcall %}
+    case {{ variant.name()|enum_variant_swift_quoted }} = "{{ variant.name() }}"
+    {% endfor %}
+{% else %}
 public {% if ci.is_recursive(e.name()) %}indirect {% endif %}
 {%- if config.enum_has_conformances(e, contains_object_references) -%}
 enum {{ type_name }}: {{ config.conformance_list_for_enum(e, contains_object_references) }} {
@@ -14,6 +21,7 @@ enum {{ type_name }} {
         {%- call swift::field_list_decl(variant, variant.has_nameless_fields()) %}{% endcall %}
     ){% endif -%}
     {% endfor %}
+{% endif %}
 {% when Some(variant_discr_type) %}
 public {% if ci.is_recursive(e.name()) %}indirect {% endif -%}
 enum {{ type_name }}: {{ variant_discr_type|type_name }}, {{ config.conformance_list_for_enum(e, contains_object_references) }} {
