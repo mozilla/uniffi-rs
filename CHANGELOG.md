@@ -15,6 +15,8 @@
   Previously, it aborted the process.
 - A panic payload that panics when it's dropped no longer aborts the process if the payload of that
   second panic panics too.
+- Swift binding generation now formats the generated source file in place and tries the next
+  formatter when a command fails.
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 

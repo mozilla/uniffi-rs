@@ -35,10 +35,11 @@ use crate::{
     BindgenLoader, BindgenPaths, Component, ComponentInterface, GlobalConfig,
 };
 use anyhow::{bail, Result};
-use camino::Utf8PathBuf;
+use camino::{Utf8Path, Utf8PathBuf};
 use fs_err as fs;
 use std::collections::HashMap;
-use std::process::Command;
+use std::io;
+use std::process::{Command, ExitStatus};
 
 mod gen_swift;
 use gen_swift::{generate_bindings, generate_header, generate_modulemap, generate_swift, Config};
@@ -103,33 +104,37 @@ pub fn generate(
             fs::write(modulemap_file, modulemap)?;
         }
 
-        if options.format {
-            let commands_to_try = [
-                // Available in Xcode 16.
-                vec!["xcrun", "swift-format"],
-                // The official swift-format command name.
-                vec!["swift-format"],
-                // Shortcut for the swift-format command.
-                vec!["swift", "format"],
-                vec!["swiftformat"],
-            ];
-
-            let successful_output = commands_to_try.into_iter().find_map(|command| {
-                Command::new(command[0])
-                    .args(&command[1..])
-                    .arg(source_file.as_str())
-                    .output()
-                    .ok()
-            });
-            if successful_output.is_none() {
-                println!(
-                    "Warning: Unable to auto-format {} using swift-format. Please make sure it is installed.",
-                    source_file.as_str()
-                );
-            }
+        if options.format
+            && !format_swift_source(&source_file, |command| {
+                command.output().map(|output| output.status)
+            })
+        {
+            println!(
+                "Warning: Unable to auto-format {} using swift-format. Please make sure it is installed and works.",
+                source_file.as_str()
+            );
         }
     }
     Ok(components)
+}
+
+fn format_swift_source(
+    source_file: &Utf8Path,
+    mut run: impl FnMut(&mut Command) -> io::Result<ExitStatus>,
+) -> bool {
+    let commands: &[(&str, &[&str])] = &[
+        // Available in Xcode 16.
+        ("xcrun", &["swift-format", "format", "--in-place"]),
+        ("swift-format", &["format", "--in-place"]),
+        // Shortcut for the official swift-format command.
+        ("swift", &["format", "format", "--in-place"]),
+        // SwiftFormat is a different tool and formats files in place by default.
+        ("swiftformat", &[]),
+    ];
+    commands.iter().any(|(program, args)| {
+        run(Command::new(program).args(*args).arg(source_file.as_str()))
+            .is_ok_and(|status| status.success())
+    })
 }
 
 /// Generate Swift bindings (specialized version)
@@ -265,5 +270,59 @@ fn apply_renames(components: &mut Vec<Component<Config>>) {
         for c in &mut *components {
             rename(&mut c.ci, &module_renames);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[cfg(unix)]
+    use std::os::unix::process::ExitStatusExt;
+    #[cfg(windows)]
+    use std::os::windows::process::ExitStatusExt;
+
+    #[test]
+    fn swift_formatter_uses_in_place_and_stops_on_success() {
+        let source = Utf8Path::new("generated files/example.swift");
+        let expected: [(&str, &[&str]); 3] = [
+            (
+                "xcrun",
+                &["swift-format", "format", "--in-place", source.as_str()],
+            ),
+            ("swift-format", &["format", "--in-place", source.as_str()]),
+            (
+                "swift",
+                &["format", "format", "--in-place", source.as_str()],
+            ),
+        ];
+        let mut attempts = 0;
+
+        assert!(format_swift_source(source, |command| {
+            let (program, args) = expected[attempts];
+            assert_eq!(command.get_program(), program);
+            assert!(command.get_args().eq(args.iter().copied()));
+            attempts += 1;
+            match program {
+                "xcrun" => Ok(ExitStatus::from_raw(1 << 8)),
+                "swift-format" => Err(io::ErrorKind::NotFound.into()),
+                _ => Ok(ExitStatus::from_raw(0)),
+            }
+        }));
+        assert_eq!(attempts, expected.len());
+    }
+
+    #[test]
+    fn swift_formatter_fallback_keeps_swiftformat_syntax() {
+        let source = Utf8Path::new("example.swift");
+        let mut attempts = 0;
+        assert!(!format_swift_source(source, |command| {
+            attempts += 1;
+            if attempts == 4 {
+                assert_eq!(command.get_program(), "swiftformat");
+                assert!(command.get_args().eq([source.as_str()]));
+            }
+            Ok(ExitStatus::from_raw(1 << 8))
+        }));
+        assert_eq!(attempts, 4);
     }
 }
