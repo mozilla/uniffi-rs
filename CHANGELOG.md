@@ -15,6 +15,8 @@
   Previously, it aborted the process.
 - A panic payload that panics when it's dropped no longer aborts the process if the payload of that
   second panic panics too.
+- Swift: a method with a `&mut [u8]` / `[ByMutRef] bytes` argument now compiles. The object's
+  protocol declared the argument without `inout`, so the class didn't conform to it.
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 

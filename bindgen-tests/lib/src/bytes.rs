@@ -33,3 +33,19 @@ pub fn increment_bytes(buf: &mut [u8]) {
         *b = b.wrapping_add(1);
     }
 }
+
+/// Zero-copy `&mut [u8]` in a method.
+#[derive(uniffi::Object, Default)]
+pub struct ByteFiller;
+
+#[uniffi::export]
+impl ByteFiller {
+    #[uniffi::constructor]
+    pub fn new() -> Self {
+        Self
+    }
+
+    pub fn fill(&self, buf: &mut [u8]) {
+        fill_bytes(buf);
+    }
+}

@@ -392,7 +392,7 @@ impl Callable {
     pub fn arg_list_no_defaults_kt(&self) -> String {
         self.arguments
             .iter()
-            .map(|a| format!("{}: {}", a.name_kt(), a.ty.type_kt))
+            .map(|a| format!("{}: {}", a.name_kt(), a.type_kt()))
             .collect::<Vec<_>>()
             .join(", ")
     }
