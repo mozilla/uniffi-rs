@@ -5,19 +5,12 @@
 For Android library modules using [AGP 9's new DSL and built-in Kotlin](https://developer.android.com/build/releases/agp-9-0-0-release-notes),
 register a generator task with the Android Components Variant API.
 The example below uses AGP 9.0.0, Gradle 9.1.0 and Android SDK 36.
-Configure Google Maven and Maven Central in your Gradle settings, and do not apply the separate
-`org.jetbrains.kotlin.android` plugin to this module. If your build already manages the Android
-plugin version centrally, omit the version in the module's `plugins` block.
 
-In the Android library module, put a host `uniffi-bindgen` executable matching your Rust project's
-UniFFI version at `tools/uniffi-bindgen`. Use a Cargo crate rooted at `src/main/rust`, with the
-UDL file at `src/main/rust/src/example.udl`. If you have a different layout, update those paths
-and the generator's working directory. Make sure `cargo` is on the Gradle process's
-`PATH` so the UDL generator can read Cargo metadata.
+This example uses a host `uniffi-bindgen` executable at `tools/uniffi-bindgen` and a Rust crate
+at `src/main/rust`. Update the executable and crate paths below to match your project.
+Keep `cargo` on Gradle's `PATH` for UDL generation.
 
-The Kotlin generated-source API makes compilation depend on the generator and assigns a separate
-output directory to each variant. This example generates and compiles Kotlin bindings only.
-To call them at runtime, also build the matching Rust library for your Android ABIs and package its
+Build the matching Rust library for your Android ABIs and package its
 `.so` files as native libraries in the Android module. The filename must match the name used by
 the generated bindings, such as `libuniffi_example.so` for the `example` namespace in UDL mode,
 or `lib<name>.so` when `[bindings.kotlin].cdylib_name` is set in
