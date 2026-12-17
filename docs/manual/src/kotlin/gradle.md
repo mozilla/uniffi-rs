@@ -1,6 +1,119 @@
 # Integrating with Gradle
 
-It is possible to generate Kotlin bindings at compile time for Kotlin Android projects. We'd like to make a gradle plugin for that, but until then you can add to your `build.gradle` the following:
+## Android Gradle Plugin 9 with built-in Kotlin
+
+For Android library modules using [AGP 9's new DSL and built-in Kotlin](https://developer.android.com/build/releases/agp-9-0-0-release-notes),
+register a generator task with the Android Components Variant API.
+The example below uses AGP 9.0.0, Gradle 9.1.0 and Android SDK 36.
+Configure Google Maven and Maven Central in your Gradle settings, and do not apply the separate
+`org.jetbrains.kotlin.android` plugin to this module. If your build already manages the Android
+plugin version centrally, omit the version in the module's `plugins` block.
+
+In the Android library module, put a host `uniffi-bindgen` executable matching your Rust project's
+UniFFI version at `tools/uniffi-bindgen`. Use a Cargo crate rooted at `src/main/rust`, with the
+UDL file at `src/main/rust/src/example.udl`. If you have a different layout, update those paths
+and the generator's working directory. Make sure `cargo` is on the Gradle process's
+`PATH` so the UDL generator can read Cargo metadata.
+
+The Kotlin generated-source API makes compilation depend on the generator and assigns a separate
+output directory to each variant. This example generates and compiles Kotlin bindings only.
+To call them at runtime, also build the matching Rust library for your Android ABIs and package its
+`.so` files as native libraries in the Android module. The filename must match the name used by
+the generated bindings, such as `libuniffi_example.so` for the `example` namespace in UDL mode,
+or `lib<name>.so` when `[bindings.kotlin].cdylib_name` is set in
+[`uniffi.toml`](configuration.md).
+
+```kotlin
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileSystemOperations
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+import org.gradle.process.ExecOperations
+import javax.inject.Inject
+
+plugins {
+    id("com.android.library") version "9.0.0"
+}
+
+android {
+    namespace = "example.binding"
+    compileSdk = 36
+    defaultConfig { minSdk = 28 }
+}
+
+abstract class GenerateUniFfiBindings : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val bindgen: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val udlFile: RegularFileProperty
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val crateMetadata: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val execOps: ExecOperations
+
+    @get:Inject
+    abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun generate() {
+        files.delete { delete(outputDir) }
+        execOps.exec {
+            workingDir(udlFile.get().asFile.parentFile.parentFile)
+            commandLine(
+                bindgen.get().asFile, "generate", udlFile.get().asFile,
+                "--language", "kotlin", "--out-dir", outputDir.get().asFile,
+                "--no-format",
+            )
+        }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val suffix = variant.name.replaceFirstChar { it.uppercaseChar() }
+        val generateBindings = tasks.register<GenerateUniFfiBindings>(
+            "generate${suffix}UniFfiBindings",
+        ) {
+            bindgen.set(layout.projectDirectory.file("tools/uniffi-bindgen"))
+            udlFile.set(layout.projectDirectory.file("src/main/rust/src/example.udl"))
+            crateMetadata.from(fileTree("src/main/rust") {
+                include("Cargo.toml", "Cargo.lock", "uniffi.toml")
+            })
+        }
+        requireNotNull(variant.sources.kotlin).addGeneratedSourceDirectory(
+            generateBindings, GenerateUniFfiBindings::outputDir,
+        )
+    }
+}
+
+dependencies {
+    implementation("net.java.dev.jna:jna:5.12.0@aar")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.6.4")
+}
+```
+
+For a Cargo workspace or external types, also track any workspace manifests and other files
+outside this example crate that influence generation.
+
+## Legacy Android variants
+
+The following Groovy example applies only to projects using the legacy Android
+variant DSL. It does not work with AGP 9's new DSL and built-in Kotlin.
 
 ```groovy
 android.libraryVariants.all { variant ->
