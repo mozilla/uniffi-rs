@@ -2938,6 +2938,11 @@ more likely to change than other configurations.</p>
 <td>Whether to make generated record, enum and error types conform to <code>Codable</code>.</td>
 </tr>
 <tr>
+<td><code>generate_codable_types</code></td>
+<td><code>[]</code></td>
+<td>A list of record and enum names to make <code>Codable</code> without enabling <code>generate_codable_conformance</code>. Records and enums they reference must be listed too, and they can't reference objects; otherwise generation fails. Enums used as errors are supported.</td>
+</tr>
+<tr>
 <td><code>omit_checksums</code></td>
 <td><code>false</code></td>
 <td>Whether to omit checking the library checksums as the library is initialized. Changing this will shoot yourself in the foot if you mixup your build pipeline in any way, but might speed up initialization.</td>
