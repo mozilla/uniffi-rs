@@ -37,7 +37,7 @@ pub enum Item {
     // These still can be used as custom types though.
     NonUniffi(Visibility, Ident),
     // From<UnexpectedUniffiCallbackError> implementation for a type
-    FromUnexpectedUniffiCallbackError(syn::Type),
+    FromUnexpectedUniffiCallbackError(uniffi_meta::Type),
     CustomType(CustomType),
     Udl(uniffi_meta::Type),
     /// Builtin items that we know about.

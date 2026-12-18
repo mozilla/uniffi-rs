@@ -8,14 +8,18 @@ pub mod shared {
     pub struct Shared;
 }
 
-// `remote_types` declares a remote type for this one
-pub enum CallbackError {
-    Unexpected { reason: String },
-}
+// `remote_types` declares a remote type for this one, using the re-exported path
+pub use error::CallbackError;
 
-impl From<uniffi::UnexpectedUniFFICallbackError> for CallbackError {
-    fn from(e: uniffi::UnexpectedUniFFICallbackError) -> Self {
-        Self::Unexpected { reason: e.reason }
+mod error {
+    pub enum CallbackError {
+        Unexpected { reason: String },
+    }
+
+    impl From<uniffi::UnexpectedUniFFICallbackError> for CallbackError {
+        fn from(e: uniffi::UnexpectedUniFFICallbackError) -> Self {
+            Self::Unexpected { reason: e.reason }
+        }
     }
 }
 

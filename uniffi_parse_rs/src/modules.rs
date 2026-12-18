@@ -16,7 +16,6 @@ use crate::{
     files::{read_to_string, FileId},
     macros, parse_use,
     paths::LookupCache,
-    trait_impls::from_impl_metadata,
     CompileEnv, Error,
     ErrorKind::*,
     Ir, Item, RPath, Result, Visibility,
@@ -346,11 +345,10 @@ impl Module {
                     submod.create_metadata(ir, cache, module_path, metadata)?;
                     module_path.pop();
                 }
-                Item::FromUnexpectedUniffiCallbackError(self_type) => {
-                    metadata.items.extend(
-                        from_impl_metadata(ir, cache, module_path, self_type)?
-                            .into_iter()
-                            .map(Metadata::from),
+                Item::FromUnexpectedUniffiCallbackError(ty) => {
+                    metadata.items.insert(
+                        uniffi_meta::FromUnexpectedCallbackErrorImplMetadata { ty: ty.clone() }
+                            .into(),
                     );
                 }
                 _ => (),
