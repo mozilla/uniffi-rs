@@ -32,6 +32,22 @@ MyRecord = "PythonRecord"
 
 The same pattern applies to all renameable items: records, record fields, enums, enum variants, enum variant fields, objects/callback interfaces/traits, and all "callables" and arguments.
 
+### Avoiding a Kotlin `close()` name collision
+
+UniFFI generates `AutoCloseable.close()` for Kotlin objects. If an exported Rust
+object method named `close` conflicts with it, rename the Rust method in the
+Kotlin bindings only. For an exported object named `Writer`, add this to the
+crate's `uniffi.toml`:
+
+```toml
+[bindings.kotlin.rename]
+"Writer.close" = "close_rust"
+```
+
+Kotlin callers can then use `writer.closeRust()` for the exported Rust method.
+`writer.close()` still releases the UniFFI object's handle, and other languages
+keep the original method name.
+
 ### Excluding items
 
 Items can be excluded altogether using the `exclude` value.
