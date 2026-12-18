@@ -1938,6 +1938,28 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#android-gradle-plugin-9-with-built-in-kotlin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Android Gradle Plugin 9 with built-in Kotlin
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#legacy-android-variants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Legacy Android variants
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#using-experimental-unsigned-types" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2850,6 +2872,28 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#android-gradle-plugin-9-with-built-in-kotlin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Android Gradle Plugin 9 with built-in Kotlin
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#legacy-android-variants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Legacy Android variants
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#using-experimental-unsigned-types" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2925,7 +2969,105 @@
 
 
 <h1 id="integrating-with-gradle">Integrating with Gradle</h1>
-<p>It is possible to generate Kotlin bindings at compile time for Kotlin Android projects. We'd like to make a gradle plugin for that, but until then you can add to your <code>build.gradle</code> the following:</p>
+<h2 id="android-gradle-plugin-9-with-built-in-kotlin">Android Gradle Plugin 9 with built-in Kotlin</h2>
+<p>For Android library modules using <a href="https://developer.android.com/build/releases/agp-9-0-0-release-notes">AGP 9's new DSL and built-in Kotlin</a>,
+register a generator task with the Android Components Variant API.
+The example below uses AGP 9.0.0, Gradle 9.1.0 and Android SDK 36.</p>
+<p>This example uses a host <code>uniffi-bindgen</code> executable at <code>tools/uniffi-bindgen</code> and a Rust crate
+at <code>src/main/rust</code>. Update the executable and crate paths below to match your project.
+Keep <code>cargo</code> on Gradle's <code>PATH</code> for UDL generation.</p>
+<p>Build the matching Rust library for your Android ABIs and package its
+<code>.so</code> files as native libraries in the Android module. The filename must match the name used by
+the generated bindings, such as <code>libuniffi_example.so</code> for the <code>example</code> namespace in UDL mode,
+or <code>lib&lt;name&gt;.so</code> when <code>[bindings.kotlin].cdylib_name</code> is set in
+<a href="configuration.html"><code>uniffi.toml</code></a>.</p>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">org.gradle.api.file.ConfigurableFileCollection</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">org.gradle.api.file.DirectoryProperty</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">org.gradle.api.file.FileSystemOperations</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">org.gradle.api.file.RegularFileProperty</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">org.gradle.api.tasks.InputFile</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">org.gradle.api.tasks.InputFiles</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">org.gradle.api.tasks.OutputDirectory</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">org.gradle.api.tasks.PathSensitive</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">org.gradle.api.tasks.PathSensitivity</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">org.gradle.api.tasks.TaskAction</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">org.gradle.process.ExecOperations</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">javax.inject.Inject</span>
+
+<span class="n">plugins</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">id</span><span class="p">(</span><span class="s">&quot;com.android.library&quot;</span><span class="p">)</span><span class="w"> </span><span class="n">version</span><span class="w"> </span><span class="s">&quot;9.0.0&quot;</span>
+<span class="p">}</span>
+
+<span class="n">android</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">namespace</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&quot;example.binding&quot;</span>
+<span class="w">    </span><span class="n">compileSdk</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">36</span>
+<span class="w">    </span><span class="n">defaultConfig</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">minSdk</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">28</span><span class="w"> </span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="kd">abstract</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nc">GenerateUniFfiBindings</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">DefaultTask</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nd">@get</span><span class="p">:</span><span class="n">InputFile</span>
+<span class="w">    </span><span class="nd">@get</span><span class="p">:</span><span class="n">PathSensitive</span><span class="p">(</span><span class="n">PathSensitivity</span><span class="p">.</span><span class="na">NONE</span><span class="p">)</span>
+<span class="w">    </span><span class="kd">abstract</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">bindgen</span><span class="p">:</span><span class="w"> </span><span class="n">RegularFileProperty</span>
+
+<span class="w">    </span><span class="nd">@get</span><span class="p">:</span><span class="n">InputFile</span>
+<span class="w">    </span><span class="nd">@get</span><span class="p">:</span><span class="n">PathSensitive</span><span class="p">(</span><span class="n">PathSensitivity</span><span class="p">.</span><span class="na">RELATIVE</span><span class="p">)</span>
+<span class="w">    </span><span class="kd">abstract</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">udlFile</span><span class="p">:</span><span class="w"> </span><span class="n">RegularFileProperty</span>
+
+<span class="w">    </span><span class="nd">@get</span><span class="p">:</span><span class="n">InputFiles</span>
+<span class="w">    </span><span class="nd">@get</span><span class="p">:</span><span class="n">PathSensitive</span><span class="p">(</span><span class="n">PathSensitivity</span><span class="p">.</span><span class="na">RELATIVE</span><span class="p">)</span>
+<span class="w">    </span><span class="kd">abstract</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">crateMetadata</span><span class="p">:</span><span class="w"> </span><span class="n">ConfigurableFileCollection</span>
+
+<span class="w">    </span><span class="nd">@get</span><span class="p">:</span><span class="n">OutputDirectory</span>
+<span class="w">    </span><span class="kd">abstract</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">outputDir</span><span class="p">:</span><span class="w"> </span><span class="n">DirectoryProperty</span>
+
+<span class="w">    </span><span class="nd">@get</span><span class="p">:</span><span class="n">Inject</span>
+<span class="w">    </span><span class="kd">abstract</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">execOps</span><span class="p">:</span><span class="w"> </span><span class="n">ExecOperations</span>
+
+<span class="w">    </span><span class="nd">@get</span><span class="p">:</span><span class="n">Inject</span>
+<span class="w">    </span><span class="kd">abstract</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">files</span><span class="p">:</span><span class="w"> </span><span class="n">FileSystemOperations</span>
+
+<span class="w">    </span><span class="nd">@TaskAction</span>
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">generate</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">files</span><span class="p">.</span><span class="na">delete</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">delete</span><span class="p">(</span><span class="n">outputDir</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="n">execOps</span><span class="p">.</span><span class="na">exec</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">workingDir</span><span class="p">(</span><span class="n">udlFile</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">asFile</span><span class="p">.</span><span class="na">parentFile</span><span class="p">.</span><span class="na">parentFile</span><span class="p">)</span>
+<span class="w">            </span><span class="n">commandLine</span><span class="p">(</span>
+<span class="w">                </span><span class="n">bindgen</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">asFile</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;generate&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">udlFile</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">asFile</span><span class="p">,</span>
+<span class="w">                </span><span class="s">&quot;--language&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;kotlin&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;--out-dir&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">outputDir</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">asFile</span><span class="p">,</span>
+<span class="w">                </span><span class="s">&quot;--no-format&quot;</span><span class="p">,</span>
+<span class="w">            </span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="n">androidComponents</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">onVariants</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">variant</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">suffix</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">variant</span><span class="p">.</span><span class="na">name</span><span class="p">.</span><span class="na">replaceFirstChar</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">uppercaseChar</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">generateBindings</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">tasks</span><span class="p">.</span><span class="na">register</span><span class="o">&lt;</span><span class="n">GenerateUniFfiBindings</span><span class="o">&gt;</span><span class="p">(</span>
+<span class="w">            </span><span class="s">&quot;generate</span><span class="si">${</span><span class="n">suffix</span><span class="si">}</span><span class="s">UniFfiBindings&quot;</span><span class="p">,</span>
+<span class="w">        </span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">bindgen</span><span class="p">.</span><span class="na">set</span><span class="p">(</span><span class="n">layout</span><span class="p">.</span><span class="na">projectDirectory</span><span class="p">.</span><span class="na">file</span><span class="p">(</span><span class="s">&quot;tools/uniffi-bindgen&quot;</span><span class="p">))</span>
+<span class="w">            </span><span class="n">udlFile</span><span class="p">.</span><span class="na">set</span><span class="p">(</span><span class="n">layout</span><span class="p">.</span><span class="na">projectDirectory</span><span class="p">.</span><span class="na">file</span><span class="p">(</span><span class="s">&quot;src/main/rust/src/example.udl&quot;</span><span class="p">))</span>
+<span class="w">            </span><span class="n">crateMetadata</span><span class="p">.</span><span class="na">from</span><span class="p">(</span><span class="n">fileTree</span><span class="p">(</span><span class="s">&quot;src/main/rust&quot;</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                </span><span class="n">include</span><span class="p">(</span><span class="s">&quot;Cargo.toml&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;Cargo.lock&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;uniffi.toml&quot;</span><span class="p">)</span>
+<span class="w">            </span><span class="p">})</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">        </span><span class="n">requireNotNull</span><span class="p">(</span><span class="n">variant</span><span class="p">.</span><span class="na">sources</span><span class="p">.</span><span class="na">kotlin</span><span class="p">).</span><span class="na">addGeneratedSourceDirectory</span><span class="p">(</span>
+<span class="w">            </span><span class="n">generateBindings</span><span class="p">,</span><span class="w"> </span><span class="n">GenerateUniFfiBindings</span><span class="o">::</span><span class="n">outputDir</span><span class="p">,</span>
+<span class="w">        </span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="n">dependencies</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">&quot;net.java.dev.jna:jna:5.12.0@aar&quot;</span><span class="p">)</span>
+<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">&quot;org.jetbrains.kotlinx:kotlinx-coroutines-core:1.6.4&quot;</span><span class="p">)</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>For a Cargo workspace or external types, also track any workspace manifests and other files
+outside this example crate that influence generation.</p>
+<h2 id="legacy-android-variants">Legacy Android variants</h2>
+<p>The following Groovy example applies only to projects using the legacy Android
+variant DSL. It does not work with AGP 9's new DSL and built-in Kotlin.</p>
 <div class="highlight"><pre><span></span><code><span class="n">android</span><span class="o">.</span><span class="na">libraryVariants</span><span class="o">.</span><span class="na">all</span><span class="w"> </span><span class="o">{</span><span class="w"> </span><span class="n">variant</span><span class="w"> </span><span class="o">-&gt;</span>
 <span class="w">    </span><span class="kt">def</span><span class="w"> </span><span class="n">t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">tasks</span><span class="o">.</span><span class="na">register</span><span class="o">(</span><span class="s2">&quot;generate${variant.name.capitalize()}UniFFIBindings&quot;</span><span class="o">,</span><span class="w"> </span><span class="n">Exec</span><span class="o">)</span><span class="w"> </span><span class="o">{</span>
 <span class="w">        </span><span class="n">workingDir</span><span class="w"> </span><span class="s2">&quot;${project.projectDir}&quot;</span>
