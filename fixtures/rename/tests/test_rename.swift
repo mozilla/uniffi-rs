@@ -8,8 +8,10 @@ import uniffi_fixture_rename
 // Test renamed types - should be accessible by their custom names
 let record = RenamedRecord(renamedField: 42)
 assert(record.renamedField == 42)
+assert(record.debugDescription == "Record { item: 42 }")
 
 let enum1 = RenamedEnum.renamedVariant
+assert(enum1.debugDescription == "VariantA")
 let enum2 = RenamedEnum.record(record)
 let enum3 = RenamedEnumWithFields.renamedVariantWithFields(renamedVariantField: 42)
 
@@ -23,6 +25,14 @@ if case .record(let recordResult) = result {
 let obj = RenamedObject.renamedConstructor(value: 123)
 let methodResult = obj.renamedMethod()
 assert(methodResult == 123)
+assert(obj.debugDescription == "Object { value: 123 }")
+assert(obj.description == "Object(123)")
+let same = RenamedObject.renamedConstructor(value: 123)
+let greater = RenamedObject.renamedConstructor(value: 124)
+assert(obj == same)
+assert(obj != greater)
+assert(obj < greater)
+assert(Set([obj]).contains(same))
 
 // Test trait method renaming (trait itself keeps original name)
 let traitImpl = createTraitImpl(multiplier: 5)
