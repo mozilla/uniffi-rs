@@ -27,6 +27,8 @@ class TestRename(unittest.TestCase):
         obj = RenamedObject.renamed_constructor(123)
         self.assertIsInstance(obj, RenamedObject)
         self.assertEqual(obj.renamed_method(), 123)
+        self.assertEqual(repr(obj), "Object { value: 123 }")
+        self.assertEqual(str(obj), "Object(123)")
 
         # Test renamed error type exists
         self.assertTrue(hasattr(RenamedError, 'RenamedErrorVariant'))

@@ -148,16 +148,16 @@ pub(crate) fn expand_export(
                 #metadata_items
             })
         }
-        ExportItem::Struct {
+        ExportItem::BuiltinTraits {
             self_ident,
+            foreign_self_ident,
             uniffi_traits,
-            ..
-        } => utrait::expand_uniffi_trait_export(self_ident, uniffi_traits, include_meta),
-        ExportItem::Enum {
+        } => utrait::expand_uniffi_trait_export(
             self_ident,
+            foreign_self_ident,
             uniffi_traits,
-            ..
-        } => utrait::expand_uniffi_trait_export(self_ident, uniffi_traits, include_meta),
+            include_meta,
+        ),
     }
 }
 

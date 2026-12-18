@@ -6,11 +6,16 @@ use crate::fnsig::FnSignature;
 use proc_macro::TokenStream;
 use proc_macro2::{Ident, Span};
 use quote::ToTokens;
+use syn::{ext::IdentExt, parse::Parser};
 
 use super::attributes::{
     ExportFnArgs, ExportImplArgs, ExportStructArgs, ExportTraitArgs, ExportedImplFnAttributes,
 };
-use crate::util::extract_docstring;
+use crate::{
+    enum_::EnumAttr,
+    record::RecordAttr,
+    util::{extract_docstring, AttributeSliceExt},
+};
 use uniffi_meta::{TraitKind, UniffiTraitDiscriminants};
 
 /// Collect and sort traits deterministically.
@@ -40,12 +45,9 @@ pub(super) enum ExportItem {
         docstring: String,
         args: ExportTraitArgs,
     },
-    Struct {
+    BuiltinTraits {
         self_ident: Ident,
-        uniffi_traits: Vec<UniffiTraitDiscriminants>,
-    },
-    Enum {
-        self_ident: Ident,
+        foreign_self_ident: Ident,
         uniffi_traits: Vec<UniffiTraitDiscriminants>,
     },
 }
@@ -254,7 +256,10 @@ impl ExportItem {
                 "uniffi::export on a struct must supply a builtin trait name. Did you mean `#[derive(uniffi::Object)]`?"
             ))
         } else {
-            Ok(Self::Struct {
+            // Record and Object derives accept the same type-level name attribute.
+            let name = item.attrs.parse_uniffi_attr_args::<RecordAttr>()?.name;
+            Ok(Self::BuiltinTraits {
+                foreign_self_ident: builtin_trait_self_ident(&item.ident, name)?,
                 self_ident: item.ident,
                 uniffi_traits,
             })
@@ -269,12 +274,32 @@ impl ExportItem {
                 "uniffi::export on an enum must supply a builtin trait name. Did you mean `#[derive(uniffi::Enum)]`?"
             ))
         } else {
-            Ok(Self::Enum {
+            let name = item.attrs.parse_uniffi_attr_args::<EnumAttr>()?.name;
+            Ok(Self::BuiltinTraits {
+                foreign_self_ident: builtin_trait_self_ident(&item.ident, name)?,
                 self_ident: item.ident,
                 uniffi_traits,
             })
         }
     }
+}
+
+fn builtin_trait_self_ident(self_ident: &Ident, name: Option<String>) -> syn::Result<Ident> {
+    let Some(name) = name else {
+        return Ok(self_ident.clone());
+    };
+    let mut ident = Ident::parse_any
+        .parse_str(&name)
+        .ok()
+        .filter(|ident| ident.unraw() == name.as_str())
+        .ok_or_else(|| {
+            syn::Error::new(
+                self_ident.span(),
+                format!("invalid UniFFI type name {name:?}"),
+            )
+        })?;
+    ident.set_span(self_ident.span());
+    Ok(ident)
 }
 
 pub(super) enum ImplItem {
