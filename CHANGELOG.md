@@ -22,6 +22,8 @@
   second panic panics too.
 - Swift: a method with a `&mut [u8]` / `[ByMutRef] bytes` argument now compiles. The object's
   protocol declared the argument without `inout`, so the class didn't conform to it.
+- Swift binding generation now formats the generated source file in place and tries the next
+  formatter when a command fails.
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 
