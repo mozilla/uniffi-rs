@@ -8,6 +8,11 @@
 
 [All changes in [[UnreleasedUniFFIVersion]]](https://github.com/mozilla/uniffi-rs/compare/v0.33.0...HEAD).
 
+### What's New
+- Swift: the new `generate_codable_types` option makes selected records and enums
+  conform to `Codable` without enabling `generate_codable_conformance` for every type. Records and
+  enums they reference must be listed too.
+
 ### What's Fixed
 - `[bindings.<language>.rename]` is now applied to the return type of constructors as well. 
   Previously the field kept referring to the pre-rename name, referencing a nonexistent class.
@@ -15,6 +20,8 @@
   Previously, it aborted the process.
 - A panic payload that panics when it's dropped no longer aborts the process if the payload of that
   second panic panics too.
+- Swift: a method with a `&mut [u8]` / `[ByMutRef] bytes` argument now compiles. The object's
+  protocol declared the argument without `inout`, so the class didn't conform to it.
 - Swift binding generation now formats the generated source file in place and tries the next
   formatter when a command fails.
 

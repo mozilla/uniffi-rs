@@ -26,6 +26,11 @@ class TestTime(unittest.TestCase):
         increment_bytes(inc)
         self.assertEqual(inc, bytearray([2, 3, 4]))
 
+        # In a method too.
+        by_method = bytearray(4)
+        ByteFiller().fill(by_method)
+        self.assertEqual(by_method, bytearray([0, 1, 2, 3]))
+
         # Empty buffer is handled without crashing.
         empty = bytearray(0)
         fill_bytes(empty)

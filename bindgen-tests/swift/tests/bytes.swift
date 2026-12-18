@@ -24,6 +24,11 @@ var incMe = Data([1, 2, 3])
 incrementBytes(buf: &incMe)
 assert(incMe == Data([2, 3, 4]))
 
+// In a method too.
+var fillByMethod = Data(count: 4)
+ByteFiller().fill(buf: &fillByMethod)
+assert(fillByMethod == Data([0, 1, 2, 3]))
+
 // Empty buffer must not crash.
 var empty = Data()
 fillBytes(buf: &empty)
