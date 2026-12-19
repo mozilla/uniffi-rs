@@ -12,3 +12,19 @@ let interface = ExternalInterface(value: 20)
 assert(roundtripExtInterface(interface: interface).getValue() == 20)
 
 assert(roundtripExtCustomType(custom: 100) == 100);
+
+// Unexpected errors are converted with the `From` impl from the crate that defines the remote error
+struct UnexpectedFailure: Error {}
+
+final class RemoteErrorCallbackImpl: TestRemoteErrorCallback {
+    func getValue() throws -> UInt32 {
+        throw UnexpectedFailure()
+    }
+}
+
+do {
+    _ = try invokeTestRemoteErrorCallbackGetValue(cbi: RemoteErrorCallbackImpl())
+    fatalError("Expected RemoteError.Unexpected to be thrown")
+} catch RemoteError.Unexpected(let reason) {
+    assert(reason.contains("UnexpectedFailure"))
+}
