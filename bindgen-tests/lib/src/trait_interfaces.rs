@@ -284,6 +284,16 @@ pub fn invoke_test_foreign_only_trait_throw_if_equal(
 }
 
 #[uniffi::export]
+pub fn invoke_foreign_trait_on_rust_thread(
+    interface: Arc<dyn TestForeignOnlyTraitInterface>,
+    numbers: CallbackInterfaceNumbers,
+) -> Result<CallbackInterfaceNumbers, TestError> {
+    std::thread::spawn(move || interface.throw_if_equal(numbers))
+        .join()
+        .unwrap()
+}
+
+#[uniffi::export]
 pub fn roundtrip_test_foreign_only_trait(
     interface: Arc<dyn TestForeignOnlyTraitInterface>,
 ) -> Arc<dyn TestForeignOnlyTraitInterface> {

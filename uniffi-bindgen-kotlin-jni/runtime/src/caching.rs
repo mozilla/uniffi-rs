@@ -10,9 +10,81 @@
 //! This module also contains a bunch of boilerplate for making calls to cached methods.
 
 use std::ffi::CStr;
+use std::sync::atomic::{AtomicPtr, Ordering};
 use std::sync::OnceLock;
 
 use jni_sys::*;
+
+use crate::{JniResultExt, JniString};
+
+// Like the cached classes below, this global reference lives for the lifetime of the library.
+static CLASS_LOADER: AtomicPtr<_jobject> = AtomicPtr::new(std::ptr::null_mut());
+
+/// Save the defining loader when Kotlin initializes uniffi.Scaffolding.
+///
+/// # Safety
+/// Pass the current thread's JNIEnv and the Scaffolding class.
+pub unsafe fn init_class_loader(env: *mut JNIEnv, scaffolding: jclass) -> anyhow::Result<()> {
+    static GET_LOADER: CachedMethod = CachedMethod::new(
+        c"java/lang/Class",
+        c"getClassLoader",
+        c"()Ljava/lang/ClassLoader;",
+    );
+    if !CLASS_LOADER.load(Ordering::Acquire).is_null() {
+        return Ok(());
+    }
+    let loader = GET_LOADER
+        .call_object(env, scaffolding, [])
+        .to_anyhow_result(env, "Class.getClassLoader")?;
+    // The bootstrap loader can be represented by null.
+    if !loader.is_null() {
+        let global = ((**env).v1_4.NewGlobalRef)(env, loader);
+        // A failed allocation leaves an exception for the calling Java thread.
+        if !global.is_null() {
+            CLASS_LOADER.store(global, Ordering::Release);
+        }
+    }
+    Ok(())
+}
+
+unsafe fn find_class(env: *mut JNIEnv, name: &CStr) -> jclass {
+    // FindClass on a newly attached Rust thread uses the system loader, which
+    // cannot see application classes on Android. Resolve them with the loader
+    // that defined the bindings, without first raising a ClassNotFoundException.
+    let loader = CLASS_LOADER.load(Ordering::Acquire);
+    let class = if loader.is_null() || name.to_bytes().starts_with(b"java/") {
+        ((**env).v1_4.FindClass)(env, name.as_ptr())
+    } else {
+        static FOR_NAME: CachedStaticMethod = CachedStaticMethod::new(
+            c"java/lang/Class",
+            c"forName",
+            c"(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;",
+        );
+        let binary_name =
+            JniString::new(name.to_string_lossy().replace('/', ".")).into_jstring(env);
+        if binary_name.is_null() {
+            ((**env).v1_4.ExceptionClear)(env);
+            panic!("Failed to allocate class name");
+        }
+        let result = FOR_NAME.call_object(
+            env,
+            [
+                jvalue { l: binary_name },
+                jvalue { z: false },
+                jvalue { l: loader },
+            ],
+        );
+        ((**env).v1_4.DeleteLocalRef)(env, binary_name);
+        result
+            .to_anyhow_result(env, "Class.forName")
+            .expect("Class lookup failed")
+    };
+    if class.is_null() {
+        ((**env).v1_4.ExceptionClear)(env);
+        panic!("Class not found: {}", name.to_string_lossy());
+    }
+    class
+}
 
 /// Caches a JNI class
 pub struct CachedClass {
@@ -37,10 +109,7 @@ impl CachedClass {
         // Safety we're using the JNI API correctly
         unsafe {
             *self.once_lock.get_or_init(|| {
-                let class = ((**env).v1_4.FindClass)(env, self.class_name.as_ptr());
-                if class.is_null() {
-                    panic!("Class not found: {}", self.class_name.to_string_lossy());
-                }
+                let class = find_class(env, self.class_name);
                 ((**env).v1_4.NewGlobalRef)(env, class)
             })
         }
@@ -78,10 +147,7 @@ impl CachedMethod {
         // Safety we're using the JNI API correctly
         unsafe {
             *self.once_lock.get_or_init(|| {
-                let class = ((**env).v1_4.FindClass)(env, self.class_name.as_ptr());
-                if class.is_null() {
-                    panic!("Class not found: {}", self.class_name.to_string_lossy());
-                }
+                let class = find_class(env, self.class_name);
                 let method_id = ((**env).v1_4.GetMethodID)(
                     env,
                     class,
@@ -338,10 +404,7 @@ impl CachedStaticMethod {
         // Safety we're using the JNI API correctly
         unsafe {
             *self.once_lock.get_or_init(|| {
-                let class = ((**env).v1_4.FindClass)(env, self.class_name.as_ptr());
-                if class.is_null() {
-                    panic!("Class not found: {}", self.class_name.to_string_lossy());
-                }
+                let class = find_class(env, self.class_name);
                 let method_id = ((**env).v1_4.GetStaticMethodID)(
                     env,
                     class,
