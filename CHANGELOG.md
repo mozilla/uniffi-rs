@@ -22,6 +22,10 @@
   second panic panics too.
 - Swift: a method with a `&mut [u8]` / `[ByMutRef] bytes` argument now compiles. The object's
   protocol declared the argument without `inout`, so the class didn't conform to it.
+- Kotlin, Swift and Ruby: renaming a callback interface in `uniffi.toml` now works. The bindings
+  looked up the vtable init function under the new name, which the library doesn't export, and
+  renames of the callback interface's methods were ignored once the interface itself was renamed
+  ([#2381](https://github.com/mozilla/uniffi-rs/issues/2381)).
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 

@@ -404,6 +404,7 @@ mod tests {
         // Add a callback interface (trait)
         let callback_interface = CallbackInterface {
             name: "OldTrait".to_string(),
+            orig_name: "OldTrait".to_string(),
             module_path: "test_crate".to_string(),
             methods: vec![],
             docstring: None,

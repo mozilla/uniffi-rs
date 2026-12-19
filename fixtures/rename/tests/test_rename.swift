@@ -77,6 +77,14 @@ do {
 let swiftTraitImpl = createBindingTraitImpl(multiplier: 3)
 assert(swiftTraitImpl.swiftTraitMethod(value: 7) == 21) // 7 * 3
 
+// Test a Swift implementation of a renamed callback interface with a renamed method.
+final class SwiftDoubler: SwiftCallback {
+    func swiftCallbackMethod(value: Int32) -> Int32 {
+        return value * 2
+    }
+}
+assert(callBindingCallback(callback: SwiftDoubler(), value: 21) == 42)
+
 // Test renamed custom type that also has binding configuration
 let url = URL(string: "https://example.com/test")!
 assert(roundtripUrl(url: url) == url)
