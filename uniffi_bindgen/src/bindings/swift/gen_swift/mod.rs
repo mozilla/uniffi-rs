@@ -159,6 +159,92 @@ pub fn quote_arg_keyword(nm: String) -> String {
     }
 }
 
+/// Words that can't be used as a parameter name in the C bridging header.
+///
+/// The header is parsed by clang, so this covers the C keywords (up to C23) and the names that
+/// `stdbool.h` / `stdint.h` define as macros.  Swift keywords are handled separately, since the
+/// header never contains Swift code.
+static C_HEADER_KEYWORDS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+    [
+        "alignas",
+        "alignof",
+        "auto",
+        "bool",
+        "break",
+        "case",
+        "char",
+        "const",
+        "constexpr",
+        "continue",
+        "default",
+        "do",
+        "double",
+        "else",
+        "enum",
+        "extern",
+        "false",
+        "float",
+        "for",
+        "goto",
+        "if",
+        "inline",
+        "int",
+        "long",
+        "nullptr",
+        "register",
+        "restrict",
+        "return",
+        "short",
+        "signed",
+        "sizeof",
+        "static",
+        "static_assert",
+        "struct",
+        "switch",
+        "thread_local",
+        "true",
+        "typedef",
+        "typeof",
+        "typeof_unqual",
+        "union",
+        "unsigned",
+        "void",
+        "volatile",
+        "while",
+        "_Alignas",
+        "_Alignof",
+        "_Atomic",
+        "_BitInt",
+        "_Bool",
+        "_Complex",
+        "_Decimal128",
+        "_Decimal32",
+        "_Decimal64",
+        "_Generic",
+        "_Imaginary",
+        "_Noreturn",
+        "_Nonnull",
+        "_Nullable",
+        "_Static_assert",
+        "_Thread_local",
+        "NULL",
+    ]
+    .into_iter()
+    .collect()
+});
+
+/// Make a name safe to use as a parameter name in the C bridging header.
+///
+/// Parameter names in a C prototype aren't part of the ABI, and Swift imports C functions without
+/// argument labels, so appending `_` changes nothing for the generated Swift code.
+fn escape_c_header_param(nm: &str) -> String {
+    if C_HEADER_KEYWORDS.contains(nm) {
+        format!("{nm}_")
+    } else {
+        nm.to_string()
+    }
+}
+
 /// Config options for the caller to customize the generated Swift.
 ///
 /// Note that this can only be used to control details of the Swift *that do not affect the underlying component*,
@@ -1098,6 +1184,12 @@ pub mod filters {
         Ok(oracle().ffi_default_value(return_type.as_ref()))
     }
 
+    /// Name of an argument in `BridgingHeaderTemplate.h`.
+    #[askama::filter_fn]
+    pub fn header_param_name(nm: &str, _: &dyn askama::Values) -> Result<String, askama::Error> {
+        Ok(escape_c_header_param(nm))
+    }
+
     /// Like `ffi_type_name`, but used in `BridgingHeaderTemplate.h` which uses a slightly different
     /// names.
     #[askama::filter_fn]
@@ -1279,6 +1371,36 @@ mod tests {
             "module_name = \"test\"\ngenerate_codable_types = [{types}]"
         ))
         .unwrap()
+    }
+
+    #[test]
+    fn escape_c_header_param_escapes_c_keywords() {
+        assert_eq!(escape_c_header_param("int"), "int_");
+        assert_eq!(escape_c_header_param("bool"), "bool_");
+        assert_eq!(escape_c_header_param("default"), "default_");
+        assert_eq!(escape_c_header_param("value"), "value");
+        // Swift keywords are fine in C.
+        assert_eq!(escape_c_header_param("inout"), "inout");
+    }
+
+    #[test]
+    fn header_escapes_c_keyword_args() {
+        let mut ci = ComponentInterface::from_webidl(
+            r#"
+            namespace test {
+                i32 add(i32 int, boolean bool, u8 char);
+            };
+            "#,
+            "test",
+        )
+        .unwrap();
+        ci.derive_ffi_funcs().unwrap();
+        let config: Config = toml::from_str("module_name = \"test\"").unwrap();
+        let header = generate_header(&config, &ci).unwrap();
+        assert!(
+            header.contains("int32_t int_, int8_t bool_, uint8_t char_, RustCallStatus"),
+            "{header}"
+        );
     }
 
     #[test]

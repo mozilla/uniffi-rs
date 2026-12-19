@@ -74,7 +74,7 @@ do {
 }
 
 // Test renamed trait with renamed method via TOML
-let swiftTraitImpl = createBindingTraitImpl(multiplier: 3)
+let swiftTraitImpl = createBindingTraitImpl(int: 3)
 assert(swiftTraitImpl.swiftTraitMethod(value: 7) == 21) // 7 * 3
 
 // Test renamed custom type that also has binding configuration

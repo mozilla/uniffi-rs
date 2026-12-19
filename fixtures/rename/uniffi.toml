@@ -183,6 +183,8 @@ BindingError = "SwiftError"
 
 BindingTrait = "SwiftTrait"
 "BindingTrait.trait_method" = "swiftTraitMethod"
+# `int` is a C keyword, so the bridging header has to escape it (#2805).
+"create_binding_trait_impl.multiplier" = "int"
 
 BindingObject = "SwiftObject"
 # Swift method and arg renaming

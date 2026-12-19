@@ -22,6 +22,9 @@
   second panic panics too.
 - Swift: a method with a `&mut [u8]` / `[ByMutRef] bytes` argument now compiles. The object's
   protocol declared the argument without `inout`, so the class didn't conform to it.
+- Swift: an argument whose name is a C keyword, such as an argument renamed to `int` in
+  `uniffi.toml`, no longer breaks the bridging header. The header now appends `_` to such names
+  ([#2805](https://github.com/mozilla/uniffi-rs/issues/2805)).
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 
