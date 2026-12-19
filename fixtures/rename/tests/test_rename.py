@@ -66,6 +66,14 @@ class TestRename(unittest.TestCase):
         trait = create_binding_trait_impl(5)
         self.assertEqual(trait.python_trait_method(10), 50)
 
+    def test_callback_interface(self):
+        # A Python implementation of a renamed callback interface, with a renamed method.
+        class Doubler(PyCallback):
+            def python_callback_method(self, value):
+                return value * 2
+
+        self.assertEqual(call_binding_callback(Doubler(), 21), 42)
+
     def test_custom_type(self):
         url = urlsplit("https://example.com/test")
         self.assertEqual(roundtrip_url(url), url)
