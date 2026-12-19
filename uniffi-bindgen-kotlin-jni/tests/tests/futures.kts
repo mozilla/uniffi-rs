@@ -40,7 +40,9 @@ runBlocking {
 
 // Async callback interfaces
 class AsyncCallbackImpl(var value: UInt) : TestAsyncCallbackInterface {
-    override suspend fun noop() { }
+    override suspend fun noop() {
+        check(currentCoroutineContext()[kotlin.coroutines.ContinuationInterceptor] === Dispatchers.Unconfined)
+    }
 
     override suspend fun getValue(): UInt {
         return this.value
@@ -51,6 +53,7 @@ class AsyncCallbackImpl(var value: UInt) : TestAsyncCallbackInterface {
     }
 
     override suspend fun throwIfEqual(numbers: CallbackInterfaceNumbers): CallbackInterfaceNumbers {
+        check(currentCoroutineContext()[kotlin.coroutines.ContinuationInterceptor] === Dispatchers.Unconfined)
         if (numbers.a == numbers.b) {
             throw TestException.Failure1()
         }
