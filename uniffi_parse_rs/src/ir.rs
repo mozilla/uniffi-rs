@@ -2,23 +2,18 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 
 use camino::Utf8Path;
 use quote::format_ident;
 use syn::{ext::IdentExt, Ident, Path};
-use uniffi_meta::{Metadata, MetadataGroup};
+use uniffi_meta::MetadataGroup;
 
 use crate::{
-    cfg_select::resolve_cfg_select_macros,
-    items::resolve_simple_items,
-    macros::resolve_uniffi_macros,
-    paths::LookupCache,
-    remote_types::resolve_remote_items,
-    trait_impls::{remote_from_impl_metadata, resolve_trait_items},
-    CompileEnv, Error,
-    ErrorKind::*,
-    Item, MetadataGroupMap, Module, RPath, Result,
+    cfg_select::resolve_cfg_select_macros, items::resolve_simple_items,
+    macros::resolve_uniffi_macros, paths::LookupCache, remote_types::resolve_remote_items,
+    trait_impls::resolve_trait_items, CompileEnv, Error, ErrorKind::*, Item, MetadataGroupMap,
+    Module, RPath, Result,
 };
 
 /// Intermediate representation of the interface
@@ -34,10 +29,6 @@ pub struct Ir {
     /// Each crate has its own entries, since more than one crate can declare a remote type for
     /// the same item.
     pub remote_type_paths: HashMap<(String, String), Path>,
-    /// Paths of non-UniFFI items that implement `From<UnexpectedUniFFICallbackError>`
-    ///
-    /// The impl is for the remote types that other crates declare for the item.
-    pub remote_from_impls: HashSet<String>,
     /// Crates that we haven't parsed, but that we need to resolve paths
     pub unparsed_crates: BTreeSet<String>,
 }
@@ -157,11 +148,6 @@ impl Ir {
                     items: BTreeSet::default(),
                 };
                 module.create_metadata(&self, &mut cache, &mut module_path, &mut group)?;
-                group.items.extend(
-                    remote_from_impl_metadata(&self, &mut cache, &module_path)?
-                        .into_iter()
-                        .map(Metadata::from),
-                );
                 Ok((module.ident.unraw().to_string(), group))
             })
             .collect()
