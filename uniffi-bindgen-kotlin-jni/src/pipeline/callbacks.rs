@@ -18,6 +18,7 @@ pub fn map_callback_interface(
         orig_name: input.orig_name,
         docstring: input.docstring,
         crate_name: context.current_crate_name()?.to_string(),
+        unconfined_async_callbacks: context.config()?.unconfined_async_callbacks,
         for_trait_interface: false,
     })
 }
@@ -45,6 +46,7 @@ pub fn map_trait_interface(
         module_path: context.normalize_rust_module_path(&input.module_path)?,
         docstring: input.docstring,
         crate_name: context.current_crate_name()?.to_string(),
+        unconfined_async_callbacks: context.config()?.unconfined_async_callbacks,
         for_trait_interface: true,
     })
 }
