@@ -17,6 +17,8 @@ pub struct Config {
     #[serde(default)]
     pub mutable_records: IndexSet<String>,
     #[serde(default)]
+    pub unconfined_async_callbacks: bool,
+    #[serde(default)]
     pub omit_checksums: bool,
     #[serde(default)]
     pub custom_types: IndexMap<String, CustomTypeConfig>,

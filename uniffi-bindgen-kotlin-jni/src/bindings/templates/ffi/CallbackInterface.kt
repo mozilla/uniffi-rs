@@ -84,7 +84,7 @@ fun {{ meth.dispatch_fn_kt }}(
     // Uniffi does its best to support structured concurrency across the FFI.
     // If the Rust future is dropped, `uniffiForeignFutureDroppedCallbackImpl` is called, which will cancel the Kotlin coroutine if it's still running.
     @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
-    kotlinx.coroutines.GlobalScope.launch uniffiCoroutineBlock@ {
+    kotlinx.coroutines.GlobalScope.launch{% if cbi.unconfined_async_callbacks %}(kotlinx.coroutines.Dispatchers.Unconfined){% endif %} uniffiCoroutineBlock@ {
         try {
             val uniffiObj = Scaffolding.{{ cbi.handle_map_kt() }}.get(uniffiHandle)
 

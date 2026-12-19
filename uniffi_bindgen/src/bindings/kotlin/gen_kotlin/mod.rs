@@ -74,6 +74,8 @@ pub struct Config {
     #[serde(default)]
     mutable_records: HashSet<String>,
     #[serde(default)]
+    unconfined_async_callbacks: bool,
+    #[serde(default)]
     omit_checksums: bool,
     #[serde(default)]
     custom_types: HashMap<String, CustomTypeConfig>,

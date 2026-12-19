@@ -168,6 +168,7 @@ pub struct CallbackInterface {
     pub methods: Vec<CallbackMethod>,
     pub crate_name: String,
     pub for_trait_interface: bool,
+    pub unconfined_async_callbacks: bool,
 }
 
 /// Single method in a vtable
