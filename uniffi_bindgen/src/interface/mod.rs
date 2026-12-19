@@ -1703,6 +1703,7 @@ new definition: Enum {
 
         let cb = CallbackInterface {
             name: "cb".to_string(),
+            orig_name: "cb".to_string(),
             module_path: "mp".to_string(),
             methods: vec![],
             ffi_init_callback: FfiFunction::default(),

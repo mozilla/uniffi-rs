@@ -64,6 +64,12 @@ assert(ktEnum2 is KtEnum.KotlinRecord)
 val ktTraitImpl = createBindingTraitImpl(3)
 assert(ktTraitImpl.kotlinTraitMethod(4) == 12)
 
+// Test a Kotlin implementation of a renamed callback interface with a renamed method.
+class KtDoubler : KtCallback {
+    override fun kotlinCallbackMethod(value: Int): Int = value * 2
+}
+assert(callBindingCallback(KtDoubler(), 21) == 42)
+
 // Test renamed custom type that also has binding configuration
 val url = URI("https://example.com/test")
 assert(roundtripUrl(url) == url)
