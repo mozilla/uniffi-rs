@@ -174,6 +174,17 @@ mod submodule {
         std::sync::Arc::new(BindingTraitImpl { multiplier })
     }
 
+    /// A callback interface (foreign-only trait), renamed via TOML (#2381).
+    #[uniffi::export(callback_interface)]
+    pub trait BindingCallback: Send + Sync {
+        fn callback_method(&self, value: i32) -> i32;
+    }
+
+    #[uniffi::export]
+    pub fn call_binding_callback(callback: Box<dyn BindingCallback>, value: i32) -> i32 {
+        callback.callback_method(value)
+    }
+
     #[uniffi::export]
     pub fn function_to_exclude() {}
 

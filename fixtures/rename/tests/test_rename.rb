@@ -124,6 +124,16 @@ class TestBindingRenames < Test::Unit::TestCase
     assert_equal 30, impl.rb_trait_method(10)
   end
 
+  class RbDoubler
+    def rb_callback_method(value)
+      value * 2
+    end
+  end
+
+  def test_rb_callback
+    assert_equal 42, UniffiFixtureRename.call_binding_callback(RbDoubler.new, 21)
+  end
+
   def test_exclusions
     assert !UniffiFixtureRename.respond_to?(:function_to_exclude)
     assert !defined?(UniffiFixtureRename::RecordToExclude)
