@@ -71,7 +71,7 @@ typedef struct {{ struct_item.name()|ffi_struct_name }} {
 {% match func.return_type() -%}{%- when Some(type_) %}{{ type_|header_ffi_type_name }}{% when None %}void{% endmatch %} {{ func.name() }}(
     {%- if func.arguments().len() > 0 %}
         {%- for arg in func.arguments() %}
-            {{- arg.type_().borrow()|header_ffi_type_name }} {{ arg.name() -}}{% if !loop.last || func.has_rust_call_status_arg() %}, {% endif %}
+            {{- arg.type_().borrow()|header_ffi_type_name }} {{ arg.name()|header_param_name -}}{% if !loop.last || func.has_rust_call_status_arg() %}, {% endif %}
         {%- endfor %}
         {%- if func.has_rust_call_status_arg() %}RustCallStatus *_Nonnull out_status{% endif %}
     {%- else %}
