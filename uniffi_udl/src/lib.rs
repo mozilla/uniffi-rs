@@ -46,6 +46,17 @@ mod test {
     }
 
     #[test]
+    fn test_line_comment_at_end() {
+        for udl in [
+            "namespace test{};\n// the end!",
+            "namespace test{};\n// the end!\n",
+        ] {
+            let group = parse_udl(udl, "crate_name").unwrap();
+            assert_eq!(group.namespace.name, "test");
+        }
+    }
+
+    #[test]
     fn test_async_by_mut_ref_bytes_rejected() {
         let err = parse_udl(
             r#"
