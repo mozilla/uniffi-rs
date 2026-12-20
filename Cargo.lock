@@ -2004,6 +2004,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "uniffi-fixture-archive-extract"
+version = "0.22.0"
+dependencies = [
+ "tempfile",
+ "uniffi_bindgen",
+ "xshell",
+]
+
+[[package]]
 name = "uniffi-fixture-benchmarks"
 version = "0.22.0"
 dependencies = [

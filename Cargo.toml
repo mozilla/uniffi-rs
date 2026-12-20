@@ -89,6 +89,7 @@ members = [
   "fixtures/large-error",
   "fixtures/enum-types",
   "fixtures/wasm-unstable-single-threaded",
+  "fixtures/archive-extract",
   "fixtures/multi-arch-extract",
   "fixtures/mutable-records",
 ]

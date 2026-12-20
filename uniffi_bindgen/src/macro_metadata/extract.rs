@@ -168,9 +168,17 @@ pub fn extract_from_archive(
     archive: Archive<'_>,
     file_data: &[u8],
 ) -> anyhow::Result<Vec<Metadata>> {
+    let summary = archive.summarize();
+    // goblin finds each member's symbols in the archive's symbol index. It doesn't read every
+    // index format (BSD archives over 4 GiB use `__.SYMDEF_64`), and an archive may have no index
+    // at all. Then every member reports no symbols, so check each object member instead.
+    if summary.iter().all(|(_, _, symbols)| symbols.is_empty()) {
+        return extract_from_archive_members(&archive, file_data);
+    }
+
     // Store the names of archive members that have metadata symbols in them
     let mut members_to_check: HashSet<&str> = HashSet::new();
-    for (member_name, _, symbols) in archive.summarize() {
+    for (member_name, _, symbols) in summary {
         for name in symbols {
             if is_metadata_symbol(name) {
                 members_to_check.insert(member_name);
@@ -190,6 +198,30 @@ pub fn extract_from_archive(
                 format!("Failed to extract data from archive member `{member_name}`")
             })?,
         );
+    }
+    Ok(items)
+}
+
+/// Extract metadata from every object file in an archive whose symbol index can't be used.
+fn extract_from_archive_members(
+    archive: &Archive<'_>,
+    file_data: &[u8],
+) -> anyhow::Result<Vec<Metadata>> {
+    let mut items = vec![];
+    for member_name in archive.members() {
+        let member_data = archive
+            .extract(member_name, file_data)
+            .with_context(|| format!("Failed to extract archive member `{member_name}`"))?;
+        // Skip members that aren't object files, like an unrecognized symbol index.
+        if !matches!(
+            Object::parse(member_data),
+            Ok(Object::Elf(_) | Object::Mach(_) | Object::PE(_) | Object::COFF(_))
+        ) {
+            continue;
+        }
+        items.append(&mut extract_from_bytes(member_data).with_context(|| {
+            format!("Failed to extract data from archive member `{member_name}`")
+        })?);
     }
     Ok(items)
 }
