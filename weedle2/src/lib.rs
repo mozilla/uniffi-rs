@@ -398,6 +398,13 @@ mod test {
         CallbackDefinition;
     });
 
+    test!(should_parse_with_line_comment_at_end_of_input { "
+        callback AsyncOperationCallback = undefined (DOMString status);
+        // This is a comment" =>
+        "";
+        CallbackDefinition;
+    });
+
     test!(should_parse_with_block_comments { "
         /* This is a comment */
         callback AsyncOperationCallback = undefined (DOMString status);

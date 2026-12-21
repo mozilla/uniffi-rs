@@ -26,6 +26,9 @@
   duplicated when the generated code already imports the same name. In Kotlin, a duplicate import,
   such as `java.nio.ByteBuffer`, failed to compile
   ([#2807](https://github.com/mozilla/uniffi-rs/issues/2807)).
+- A UDL file can now end with a `//` comment. Previously the comment was left unparsed and the
+  build failed with "Error parsing the IDL"
+  (via [#1236](https://github.com/mozilla/uniffi-rs/issues/1236)).
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 
