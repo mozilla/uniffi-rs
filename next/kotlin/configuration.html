@@ -1921,6 +1921,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#custom-library-loader" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Custom library loader
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#example" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2828,6 +2839,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#custom-library-loader" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Custom library loader
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#example" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2881,6 +2903,11 @@
 <td>The name of the compiled Rust library containing the FFI implementation (not needed when using <code>generate --library</code>).</td>
 </tr>
 <tr>
+<td><code>loader_function</code></td>
+<td>Unset</td>
+<td><a href="#custom-library-loader">Custom library loader</a> for <code>uniffi-bindgen-kotlin-jni</code> only.</td>
+</tr>
+<tr>
 <td><code>generate_immutable_records</code></td>
 <td><code>false</code></td>
 <td>Whether to generate records with immutable fields (<code>val</code> instead of <code>var</code>).</td>
@@ -2932,6 +2959,20 @@
 </tr>
 </tbody>
 </table>
+<h2 id="custom-library-loader">Custom library loader</h2>
+<p>Only <code>uniffi-bindgen-kotlin-jni</code> supports <code>loader_function</code>.
+By default, the generated bindings call <code>System.loadLibrary</code> to load the native library by name.
+To use your own loader, set <code>loader_function</code> to the fully qualified name of a Kotlin function.
+Omit the parentheses.</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># uniffi.toml</span>
+<span class="k">[bindings.kotlin]</span>
+<span class="n">loader_function</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;demo.loadPrivateCopy&quot;</span>
+</code></pre></div>
+<p>With this configuration, the bindings call <code>demo.loadPrivateCopy()</code> with no arguments during initialization.
+The library must be loaded when the function returns.
+For example, the function can call <code>System.load</code> with an absolute path.
+You can omit <code>cdylib_name</code> when using a custom loader.</p>
+<p>If multiple crates in the same library set <code>loader_function</code>, they must specify the same function.</p>
 <h2 id="example">Example</h2>
 <p>Custom types
 <div class="highlight"><pre><span></span><code><span class="c1"># Assuming a Custom Type named URL using a String as the builtin.</span>
