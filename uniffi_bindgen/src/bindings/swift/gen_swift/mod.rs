@@ -720,6 +720,12 @@ impl ModuleMap {
     }
 }
 
+/// Modules that the generated code always imports.
+///
+/// These go in the same set as the imports added by the templates, so that a custom type config
+/// that lists one of them doesn't import it twice.
+const BASE_IMPORTS: &[&str] = &["Foundation"];
+
 #[derive(Template)]
 #[template(syntax = "swift", escape = "none", path = "wrapper.swift")]
 pub struct SwiftWrapper<'a> {
@@ -733,7 +739,8 @@ impl<'a> SwiftWrapper<'a> {
     pub fn new(config: Config, ci: &'a ComponentInterface) -> Self {
         let type_renderer = TypeRenderer::new(&config, ci);
         let type_helper_code = type_renderer.render().unwrap();
-        let type_imports = type_renderer.imports.into_inner();
+        let mut type_imports = type_renderer.imports.into_inner();
+        type_imports.extend(BASE_IMPORTS.iter().map(|name| name.to_string()));
         Self {
             config,
             ci,
@@ -1279,6 +1286,39 @@ mod tests {
             "module_name = \"test\"\ngenerate_codable_types = [{types}]"
         ))
         .unwrap()
+    }
+
+    #[test]
+    fn custom_type_imports_are_not_duplicated() {
+        let ci = ComponentInterface::from_webidl(
+            r#"
+            namespace test {
+                Url get_url();
+            };
+
+            [Custom]
+            typedef string Url;
+            "#,
+            "test",
+        )
+        .unwrap();
+        // `Foundation` is always imported by the generated code.
+        let config: Config = toml::from_str(
+            r#"
+            module_name = "test"
+
+            [custom_types.Url]
+            type_name = "URL"
+            imports = ["Foundation", "MyModule", "MyModule"]
+            lift = "URL(string: {})!"
+            lower = "{}.absoluteString"
+            "#,
+        )
+        .unwrap();
+        let swift = generate_swift(&config, &ci).unwrap();
+        for import in ["import Foundation\n", "import MyModule\n"] {
+            assert_eq!(swift.matches(import).count(), 1, "{import}");
+        }
     }
 
     #[test]

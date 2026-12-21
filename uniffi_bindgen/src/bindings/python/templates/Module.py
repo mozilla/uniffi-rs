@@ -15,22 +15,7 @@
 # helpers directly inline like we're doing here.
 
 from __future__ import annotations
-import os
-import sys
-import ctypes
 from dataclasses import dataclass
-import enum
-import struct
-import contextlib
-import datetime
-import threading
-import itertools
-import traceback
-import typing
-{%- if has_async_fns %}
-import asyncio
-{%- endif %}
-import platform
 {%- for import in imports %}
 {{ import|import_statement }}
 {%- endfor %}

@@ -1,6 +1,3 @@
-import ctypes
-import struct
-
 class _UniffiRustBuffer(ctypes.Structure):
     _fields_ = [
         ("capacity", ctypes.c_uint64),
