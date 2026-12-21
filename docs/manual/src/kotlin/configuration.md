@@ -43,12 +43,28 @@ If multiple crates in the same library set `loader_function`, they must specify 
 
 ## Async callback dispatch
 
-Set `unconfined_async_callbacks = true` under `[bindings.kotlin]` only for short,
-non-blocking callbacks that can safely re-enter Rust. This can avoid dispatching
-to a worker for callbacks that return immediately. The callback may run on the
-calling thread (including a Rust executor thread) until it suspends. After
-suspension, the suspending operation determines which thread resumes it.
-Keep the default for blocking or CPU-intensive callbacks.
+By default, both JNA and JNI launch async callback interface methods on
+`Dispatchers.Default`. Set `unconfined_async_callbacks = true` under
+`[bindings.kotlin]` to use `Dispatchers.Unconfined`. This can avoid a dispatch
+to a worker when a callback completes without suspending.
+
+With `Unconfined`, a callback can start inline and run up to its first
+suspension before the Rust `poll` that started it returns. This can be any
+poll of the outer future. Later polls of the same callback future check for
+its result without launching the callback again.
+
+If the outer future directly awaits the callback, it can start on the Kotlin
+caller's thread, including the UI thread. If a task spawned with
+`tokio::spawn` awaits it, the callback can start on a Tokio worker.
+After suspension, the suspending operation determines where the
+callback resumes. The Kotlin caller's coroutine context or the Rust task's
+executor still determines where the respective future is polled again.
+
+Even a non-blocking callback can synchronously re-enter Rust before the
+current `poll` returns. For example, if Rust holds a mutable borrow of a
+thread-local `RefCell` during that poll, a callback that calls back into Rust
+and borrows the same cell can panic. Keep the default unless your code can
+handle inline re-entry. Neither dispatcher guarantees serialized access.
 
 ## Example
 

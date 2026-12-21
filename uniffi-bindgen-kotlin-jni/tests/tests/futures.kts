@@ -40,11 +40,19 @@ runBlocking {
 
 // Async callback interfaces
 class AsyncCallbackImpl(var value: UInt) : TestAsyncCallbackInterface {
+    val entered = CompletableDeferred<Boolean>()
+    val resumeCallback = CompletableDeferred<Unit>()
+    var calls = 0
+
     override suspend fun noop() {
-        check(currentCoroutineContext()[kotlin.coroutines.ContinuationInterceptor] === Dispatchers.Unconfined)
+        calls++
+        entered.complete(isReentrantCallback())
+        resumeCallback.await()
+        check(!isReentrantCallback())
     }
 
     override suspend fun getValue(): UInt {
+        check(currentCoroutineContext()[kotlin.coroutines.ContinuationInterceptor] === Dispatchers.Unconfined)
         return this.value
     }
 
@@ -63,7 +71,13 @@ class AsyncCallbackImpl(var value: UInt) : TestAsyncCallbackInterface {
 
 runBlocking {
     val cbi = AsyncCallbackImpl(42u)
-    invokeTestAsyncCallbackInterfaceNoop(cbi)
+    // This runBlocking thread can release the callback only after the first poll returns.
+    val polls = async { countCallbackPolls(cbi) }
+    check(cbi.entered.await()) // The callback saw the borrow held by the Rust poll.
+    check(!polls.isCompleted)
+    cbi.resumeCallback.complete(Unit)
+    check(polls.await() >= 2u)
+    check(cbi.calls == 1)
 
     assert(invokeTestAsyncCallbackInterfaceGetValue(cbi) == 42u)
 

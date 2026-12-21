@@ -8,7 +8,7 @@
 
 use crate::callback_interfaces::CallbackInterfaceNumbers;
 use crate::errors::TestError;
-use std::{collections::HashMap, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, future::poll_fn, sync::Arc};
 
 #[uniffi::export]
 pub async fn async_roundtrip_u8(v: u8) -> u8 {
@@ -128,9 +128,34 @@ pub trait TestAsyncCallbackInterface: Send + Sync {
     ) -> Result<CallbackInterfaceNumbers, TestError>;
 }
 
+thread_local! {
+    static CALLBACK_POLL: RefCell<()> = const { RefCell::new(()) };
+}
+
+#[uniffi::export]
+pub fn is_reentrant_callback() -> bool {
+    CALLBACK_POLL.with(|slot| slot.try_borrow_mut().is_err())
+}
+
 #[uniffi::export]
 pub async fn invoke_test_async_callback_interface_noop(cbi: Box<dyn TestAsyncCallbackInterface>) {
     cbi.noop().await
+}
+
+#[uniffi::export]
+pub async fn count_callback_polls(cbi: Box<dyn TestAsyncCallbackInterface>) -> u32 {
+    let mut polls = 0;
+    let mut callback = cbi.noop();
+    poll_fn(|cx| {
+        polls += 1;
+        CALLBACK_POLL.with(|slot| {
+            // Only inline re-entry on the first poll can observe this borrow.
+            let _guard = (polls == 1).then(|| slot.borrow_mut());
+            callback.as_mut().poll(cx)
+        })
+    })
+    .await;
+    polls
 }
 
 #[uniffi::export]
