@@ -8,6 +8,7 @@ The generated Kotlin modules can be configured using a `uniffi.toml` configurati
 |------------------------------|--------------------------|------------ |
 | `package_name`               | `uniffi`                 | The Kotlin package name - ie, the value used in the `package` statement at the top of generated files. |
 | `cdylib_name`                | `uniffi_{namespace}`[^1] | The name of the compiled Rust library containing the FFI implementation (not needed when using `generate --library`). |
+| `loader_function`            | Unset                    | [Custom library loader](#custom-library-loader) for `uniffi-bindgen-kotlin-jni` only. |
 | `generate_immutable_records` | `false`                  | Whether to generate records with immutable fields (`val` instead of `var`). |
 | `mutable_records`            | `[]`                     | A list of record names that should remain mutable (`var`) even when `generate_immutable_records` is `true`. |
 | `custom_types`               |                          | A map which controls how custom types are exposed to Kotlin. See the [custom types section of the manual](../types/custom_types.md#custom-types-in-the-bindings-code)|
@@ -18,6 +19,26 @@ The generated Kotlin modules can be configured using a `uniffi.toml` configurati
 | `kotlin_target_version`      | `"x.y.z"`                | When provided, it will enable features in the bindings supported for this version. The build process will fail if an invalid format is used.
 | `java_8_compatible`          | `false`                  | Ensures generated code is compatible with Java 8, at the cost of some performance.  Set this on Android if your minSdk is below 28.|
 | `omit_checksums`             | `false`                  | Whether to omit checking the library checksums as the library is initialized. Changing this will shoot yourself in the foot if you mixup your build pipeline in any way, but might speed up initialization.
+
+## Custom library loader
+
+Only `uniffi-bindgen-kotlin-jni` supports `loader_function`.
+By default, the generated bindings call `System.loadLibrary` to load the native library by name.
+To use your own loader, set `loader_function` to the fully qualified name of a Kotlin function.
+Omit the parentheses.
+
+```toml
+# uniffi.toml
+[bindings.kotlin]
+loader_function = "demo.loadPrivateCopy"
+```
+
+With this configuration, the bindings call `demo.loadPrivateCopy()` with no arguments during initialization.
+The library must be loaded when the function returns.
+For example, the function can call `System.load` with an absolute path.
+You can omit `cdylib_name` when using a custom loader.
+
+If multiple crates in the same library set `loader_function`, they must specify the same function.
 
 ## Example
 
@@ -40,4 +61,3 @@ External types
 # This specifies that external types from the crate `rust-crate-name` will be referred by by the package `"kotlin.package.name`.
 rust-crate-name = "kotlin.package.name"
 ```
-

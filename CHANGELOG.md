@@ -6,6 +6,9 @@
 
 ## [[UnreleasedUniFFIVersion]] (backend crates: [[UnreleasedBackendVersion]]) - (_[[ReleaseDate]]_)
 
+- `uniffi-bindgen-kotlin-jni` now supports `bindings.kotlin.loader_function` for loading the
+  native library with a custom Kotlin function.
+
 [All changes in [[UnreleasedUniFFIVersion]]](https://github.com/mozilla/uniffi-rs/compare/v0.33.0...HEAD).
 
 ### What's New
