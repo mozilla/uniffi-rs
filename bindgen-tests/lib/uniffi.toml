@@ -16,8 +16,9 @@ lower = "{}[\"value\"]!!"
 [bindings.python.custom_types.CustomType2]
 # Use `dict` as our custom type wrapper, since we can use it without having to import any types
 type_name = "dict[str, str]"
-# The generated code always imports this.  Listing it checks that it's only imported once (#2807).
-imports = ["typing"]
+# The generated code always imports `typing`.  Listing it checks that it's only imported once
+# (#2807).  The alias checks that config imports still come after the generated code's imports.
+imports = ["typing", "collections as uniffi_collections"]
 lift = "{\"value\": {}}"
 lower = "{}[\"value\"]"
 

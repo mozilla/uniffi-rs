@@ -2,7 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
+
+use indexmap::IndexSet;
 
 pub use super::*;
 
@@ -66,20 +68,21 @@ fn has_async_callback_method(namespace: &general::Namespace) -> bool {
 /// Modules that the generated code always imports.
 ///
 /// These are rendered with the other imports so that a custom type config that lists one of them
-/// doesn't import it twice.
+/// doesn't import it twice. They're written first, so that a config import like
+/// `"arrow as datetime"` still comes after `import datetime` and isn't overridden by it.
 const BASE_IMPORTS: &[&str] = &[
-    "contextlib",
-    "ctypes",
-    "datetime",
-    "enum",
-    "itertools",
     "os",
-    "platform",
-    "struct",
     "sys",
+    "ctypes",
+    "enum",
+    "struct",
+    "contextlib",
+    "datetime",
     "threading",
+    "itertools",
     "traceback",
     "typing",
+    "platform",
 ];
 
 fn module_imports(
@@ -98,7 +101,7 @@ fn module_imports(
         .values()
         .flat_map(|custom_type_config| custom_type_config.imports.iter().flatten().cloned());
 
-    let mut type_namespaces = HashSet::<String>::default();
+    let mut type_namespaces = BTreeSet::<String>::default();
     namespace.visit(|ty: &Type| {
         if let Some(namespace) = ty.namespace() {
             type_namespaces.insert(namespace.to_string());
@@ -122,11 +125,12 @@ fn module_imports(
         })
         .collect::<Result<Vec<_>>>()?;
 
-    // Collect into a `BTreeSet` to de-dup and order
+    // Collect into an `IndexSet` to de-dup while keeping the order. Python imports are statements
+    // that run in order, so sorting them could change what an aliased import refers to.
     Ok(base_imports
         .chain(config_imports)
         .chain(external_packages_imports)
-        .collect::<BTreeSet<_>>()
+        .collect::<IndexSet<_>>()
         .into_iter()
         .collect())
 }
