@@ -14,6 +14,9 @@
   enums they reference must be listed too.
 
 ### What's Fixed
+- Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
+  BSD archives over 4 GiB (`__.SYMDEF_64`), or that have no index at all, by checking every object
+  member. Previously it reported that no UniFFI metadata was found.
 - `[bindings.<language>.rename]` is now applied to the return type of constructors as well. 
   Previously the field kept referring to the pre-rename name, referencing a nonexistent class.
 - A panic while dropping an async future is now caught, like other panics at the FFI boundary.
