@@ -61,6 +61,11 @@ mod test {
     }
 
     #[test]
+    fn test_pattern_matching() {
+        run_tests(test_dir(), "tests/pattern_matching.py");
+    }
+
+    #[test]
     fn test_callback_interfaces() {
         run_tests(test_dir(), "tests/callback_interfaces.py");
     }

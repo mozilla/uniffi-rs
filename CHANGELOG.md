@@ -15,6 +15,9 @@
 - Swift: the new `generate_codable_types` option makes selected records and enums
   conform to `Codable` without enabling `generate_codable_conformance` for every type. Records and
   enums they reference must be listed too.
+- Python: tuple-style enum and error variants now support positional patterns in `match`
+  statements, for example `case MyEnum.Variant(a, b):`. The values are also available as `_0`,
+  `_1`, etc. ([#2842](https://github.com/mozilla/uniffi-rs/issues/2842)).
 
 ### What's Fixed
 - Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
