@@ -22,6 +22,10 @@
   second panic panics too.
 - Swift: a method with a `&mut [u8]` / `[ByMutRef] bytes` argument now compiles. The object's
   protocol declared the argument without `inout`, so the class didn't conform to it.
+- Kotlin, Python and Swift: imports listed in a custom type's `imports` config are no longer
+  duplicated when the generated code already imports the same name. In Kotlin, a duplicate import,
+  such as `java.nio.ByteBuffer`, failed to compile
+  ([#2807](https://github.com/mozilla/uniffi-rs/issues/2807)).
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 

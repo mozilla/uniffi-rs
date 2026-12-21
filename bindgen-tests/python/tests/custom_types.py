@@ -26,6 +26,13 @@ class TestCustomTypes(unittest.TestCase):
         self.assertEqual(roundtrip_custom_type2_opt(None), None)
         self.assertEqual(roundtrip_custom_type3_opt(None), None)
 
+    def test_config_imports_are_not_duplicated(self):
+        # `uniffi.toml` lists `typing` for `CustomType2`, which the generated code always imports.
+        import test_package.uniffi_bindgen_tests as module
+        with open(module.__file__) as f:
+            lines = f.read().splitlines()
+        self.assertEqual(lines.count("import typing"), 1)
+
     def test_error_casting(self):
         self.assertEqual(try_roundtrip_custom_type1(100), 100)
         with self.assertRaises(CustomTypeError.Overflow):

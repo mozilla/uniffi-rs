@@ -8,12 +8,16 @@
 [bindings.kotlin.custom_types.CustomType2]
 # Use `dict` as our custom type wrapper, since we can use it without having to import any types
 type_name = "Map<String, ULong>"
+# The generated code always imports this.  Listing it checks that it's only imported once (#2807).
+imports = ["java.nio.ByteBuffer"]
 lift = "mapOf(\"value\" to {})"
 lower = "{}[\"value\"]!!"
 
 [bindings.python.custom_types.CustomType2]
 # Use `dict` as our custom type wrapper, since we can use it without having to import any types
 type_name = "dict[str, str]"
+# The generated code always imports this.  Listing it checks that it's only imported once (#2807).
+imports = ["typing"]
 lift = "{\"value\": {}}"
 lower = "{}[\"value\"]"
 
@@ -21,6 +25,8 @@ lower = "{}[\"value\"]"
 # Use `Dictionary` as our custom type wrapper, since we can use it without having to import any
 # types
 type_name = "Dictionary<String, UInt64>"
+# The generated code always imports this.  Listing it checks that it's only imported once (#2807).
+imports = ["Foundation"]
 lift = "[\"value\": {}]"
 lower = "{}[\"value\"]!"
 

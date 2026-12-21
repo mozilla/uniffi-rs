@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 pub use super::*;
 
@@ -10,14 +10,16 @@ pub fn map_namespace(namespace: general::Namespace, context: &Context) -> Result
     let mut child_context = context.clone();
     let context = &mut child_context;
     context.update_from_namespace(&namespace)?;
+    let has_async_fns =
+        namespace.has_descendant(|callable: &general::Callable| callable.is_async());
 
     let mut module = Module {
         cdylib_name: context.cdylib()?,
         checksum_mode: context.checksum_mode()?.clone(),
-        has_async_fns: namespace.has_descendant(|callable: &general::Callable| callable.is_async()),
+        has_async_fns,
         has_callback_interface: namespace.has_descendant(|_: &general::CallbackInterface| true),
         has_async_callback_method: has_async_callback_method(&namespace),
-        imports: module_imports(&namespace, context)?,
+        imports: module_imports(&namespace, context, has_async_fns)?,
         exported_names: vec![],
         name: context.module_name(&namespace.name)?.to_string(),
         crate_name: namespace.crate_name.map_node(context)?,
@@ -61,8 +63,36 @@ fn has_async_callback_method(namespace: &general::Namespace) -> bool {
     callback_interface_async || trait_interface_async
 }
 
-fn module_imports(namespace: &general::Namespace, context: &Context) -> Result<Vec<String>> {
+/// Modules that the generated code always imports.
+///
+/// These are rendered with the other imports so that a custom type config that lists one of them
+/// doesn't import it twice.
+const BASE_IMPORTS: &[&str] = &[
+    "contextlib",
+    "ctypes",
+    "datetime",
+    "enum",
+    "itertools",
+    "os",
+    "platform",
+    "struct",
+    "sys",
+    "threading",
+    "traceback",
+    "typing",
+];
+
+fn module_imports(
+    namespace: &general::Namespace,
+    context: &Context,
+    has_async_fns: bool,
+) -> Result<Vec<String>> {
     let config = context.config()?;
+    let base_imports = BASE_IMPORTS
+        .iter()
+        .copied()
+        .chain(has_async_fns.then_some("asyncio"))
+        .map(str::to_string);
     let config_imports = config
         .custom_types
         .values()
@@ -92,5 +122,11 @@ fn module_imports(namespace: &general::Namespace, context: &Context) -> Result<V
         })
         .collect::<Result<Vec<_>>>()?;
 
-    Ok(config_imports.chain(external_packages_imports).collect())
+    // Collect into a `BTreeSet` to de-dup and order
+    Ok(base_imports
+        .chain(config_imports)
+        .chain(external_packages_imports)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect())
 }
