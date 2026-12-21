@@ -57,13 +57,7 @@ pub fn generate(
 }
 
 pub fn render_uniffi_package(root: &Root, out_dir: &Utf8Path) -> Result<()> {
-    render(
-        &out_dir.join("uniffi"),
-        UniffiShared {
-            cdylib: root.cdylib_name()?,
-            root,
-        },
-    )
+    render(&out_dir.join("uniffi"), UniffiShared { root })
 }
 
 pub fn render<T: Template>(package_dir: &Utf8Path, template: T) -> Result<()> {
@@ -101,7 +95,6 @@ pub struct PackageFfi<'a> {
 #[derive(Debug, Clone, Template)]
 #[template(syntax = "kt", escape = "none", path = "ffi/Shared.kt")]
 pub struct UniffiShared<'a> {
-    cdylib: String,
     root: &'a Root,
 }
 

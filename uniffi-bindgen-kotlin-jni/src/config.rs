@@ -12,6 +12,7 @@ use uniffi_pipeline::Node;
 pub struct Config {
     pub(super) package_name: Option<String>,
     pub(super) cdylib_name: Option<String>,
+    pub(super) loader_function: Option<String>,
     pub generate_immutable_records: Option<bool>,
     #[serde(default)]
     pub mutable_records: IndexSet<String>,

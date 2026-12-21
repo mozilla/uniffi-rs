@@ -21,7 +21,11 @@ fun uniffiContinuationResume(continuation: kotlin.coroutines.Continuation<kotlin
   */
 object Scaffolding {
     init {
-        System.loadLibrary("{{ cdylib }}")
+        {%- if let Some(loader_function) = root.loader_function()? %}
+        {{ loader_function }}()
+        {%- else %}
+        System.loadLibrary("{{ root.cdylib_name()? }}")
+        {%- endif %}
         Scaffolding.ffiBufferCheckSupport()
     }
 

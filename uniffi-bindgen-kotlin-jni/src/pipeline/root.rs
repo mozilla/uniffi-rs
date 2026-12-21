@@ -65,6 +65,22 @@ impl Root {
         })
     }
 
+    pub fn loader_function(&self) -> Result<Option<String>> {
+        let config_functions: IndexSet<_> = self
+            .packages
+            .iter()
+            .filter_map(|p| p.config.loader_function.as_deref())
+            .collect();
+        Ok(match config_functions.len() {
+            0 => None,
+            1 => Some(config_functions.into_iter().next().unwrap().to_string()),
+            _ => bail!(
+                "Conflicting loader functions in `uniffi.toml` files: {:?}",
+                Vec::from_iter(config_functions)
+            ),
+        })
+    }
+
     pub fn unique_type_definitions(&self) -> impl Iterator<Item = &TypeDefinition> {
         let mut seen = HashSet::new();
         self.non_user_type_definitions
