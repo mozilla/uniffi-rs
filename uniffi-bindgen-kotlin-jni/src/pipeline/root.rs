@@ -81,6 +81,23 @@ impl Root {
         })
     }
 
+    /// Shared types where we need to call the Kotlin lift function from Rust
+    ///
+    /// This is the set of built-in types returned by
+    /// [`Package::lift_kt_from_rust_types`] that do not contain user-defined types.
+    /// See `DESIGN.md` for details.
+    pub fn lift_kt_from_rust_types_shared(&self) -> impl Iterator<Item = (&Package, &TypeNode)> {
+        let mut seen = HashSet::new();
+        self.packages
+            .iter()
+            .flat_map(|package| {
+                package
+                    .lift_kt_from_rust_types()
+                    .map(move |ty| (package, ty))
+            })
+            .filter(move |(_, ty)| !ty.ty.has_user_type() && seen.insert(ty.id))
+    }
+
     pub fn unique_type_definitions(&self) -> impl Iterator<Item = &TypeDefinition> {
         let mut seen = HashSet::new();
         self.non_user_type_definitions
