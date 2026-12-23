@@ -1,3 +1,6 @@
+[bindings.kotlin]
+unconfined_async_callbacks = true
+
 # Uncomment one of the following lines to test different cleaner styles
 # java_8_compatible = true
 # android_cleaner = true
