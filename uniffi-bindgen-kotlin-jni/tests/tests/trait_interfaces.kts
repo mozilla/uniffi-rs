@@ -223,6 +223,11 @@ class ForeignOnlyImpl : TestForeignOnlyTraitInterface {
     }
 }
 
+// Resolve this callback on an attached Rust thread before its method is cached.
+// The system class loader cannot see the bindings loaded by the script runner.
+val numbers = CallbackInterfaceNumbers(10u, 11u)
+assert(invokeForeignTraitOnRustThread(ForeignOnlyImpl(), numbers) == numbers)
+
 fun checkForeignOnlyImpl(impl: TestForeignOnlyTraitInterface) {
     try {
         invokeTestForeignOnlyTraitThrowIfEqual(impl, CallbackInterfaceNumbers(a=10u, b=10u))

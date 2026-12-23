@@ -18,7 +18,21 @@ mod uniffi_bindgen_kotlin_jni_scaffolding {
     {%- filter indent(4) %}{% include "jni_support.rs" %}{% endfilter %}
 
 
+    static UNIFFI_SCAFFOLDING: uniffi_jni::ScaffoldingClass = uniffi_jni::ScaffoldingClass::new();
+
     {%- for package in root.packages %}
+    static UNIFFI_SCAFFOLDING_{{ package.crate_name|upper }}: uniffi_jni::ScaffoldingClass = uniffi_jni::ScaffoldingClass::new();
+
+    #[unsafe(no_mangle)]
+    unsafe extern "system" fn Java_{{ package.jni_symbol_name() }}_uniffi_UniffiKt_initialize(
+        env: *mut uniffi_jni::JNIEnv,
+        class: uniffi_jni::jclass,
+    ) {
+        unsafe {
+            uniffi_jni::rust_call_with_env(env, |env| UNIFFI_SCAFFOLDING_{{ package.crate_name|upper }}.initialize(env, class));
+        }
+    }
+
     {%- for (jni_method_name, jni_method_kind, callable) in package.jni_methods() %}
     {%- filter indent(4) %}{% include "jni_method.rs" %}{% endfilter %}
     {%- endfor %}

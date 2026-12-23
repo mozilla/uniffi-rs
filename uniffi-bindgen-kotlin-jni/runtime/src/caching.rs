@@ -307,65 +307,80 @@ impl CachedMethod {
     }
 }
 
-/// Caches the JNI class and static method ID for a static method call
+/// A global reference to a generated Kotlin file class, valid for the library lifetime.
+/// Rust-created threads cannot rely on FindClass to see application classes.
+#[derive(Default)]
+pub struct ScaffoldingClass(OnceLock<jclass>);
+
+// Safety: only the jclass global reference is stored, and JNI allows its use on any attached thread.
+unsafe impl Sync for ScaffoldingClass {}
+
+impl ScaffoldingClass {
+    pub const fn new() -> Self {
+        Self(OnceLock::new())
+    }
+
+    /// # Safety
+    /// Pass the current thread's JNIEnv and the declaring class of the native initializer.
+    pub unsafe fn initialize(&'static self, env: *mut JNIEnv, class: jclass) -> anyhow::Result<()> {
+        let global = ((**env).v1_4.NewGlobalRef)(env, class);
+        if global.is_null() {
+            // Let the calling thread handle a pending exception, such as OutOfMemoryError.
+            if ((**env).v1_4.ExceptionCheck)(env) {
+                return Ok(());
+            }
+            anyhow::bail!("Failed to retain Scaffolding class");
+        }
+        if self.0.set(global).is_err() {
+            ((**env).v1_4.DeleteGlobalRef)(env, global);
+            anyhow::bail!("Scaffolding already initialized");
+        }
+        Ok(())
+    }
+}
+
+/// Caches a static method ID on a generated Kotlin file class.
 pub struct CachedStaticMethod {
-    once_lock: OnceLock<(jclass, jmethodID)>,
-    class_name: &'static CStr,
+    once_lock: OnceLock<jmethodID>,
+    class: &'static ScaffoldingClass,
     method_name: &'static CStr,
     sig: &'static CStr,
 }
 
 impl CachedStaticMethod {
     pub const fn new(
-        class_name: &'static CStr,
+        class: &'static ScaffoldingClass,
         method_name: &'static CStr,
         sig: &'static CStr,
     ) -> Self {
         Self {
             once_lock: OnceLock::new(),
-            class_name,
+            class,
             method_name,
             sig,
         }
     }
 
-    /// Get the class and method id
-    ///
     /// # Safety
-    ///
     /// env must point to a valid JNIEnv
     pub unsafe fn get(&self, env: *mut JNIEnv) -> (jclass, jmethodID) {
-        // Safety we're using the JNI API correctly
-        unsafe {
-            *self.once_lock.get_or_init(|| {
-                let class = ((**env).v1_4.FindClass)(env, self.class_name.as_ptr());
-                if class.is_null() {
-                    panic!("Class not found: {}", self.class_name.to_string_lossy());
-                }
-                let method_id = ((**env).v1_4.GetStaticMethodID)(
-                    env,
-                    class,
-                    self.method_name.as_ptr(),
-                    self.sig.as_ptr(),
-                );
-                if method_id.is_null() {
-                    panic!(
-                        "Static method not found: {} {}",
-                        self.class_name.to_string_lossy(),
-                        self.method_name.to_string_lossy(),
-                    );
-                }
-                let class = ((**env).v1_4.NewGlobalRef)(env, class);
-                if class.is_null() {
-                    panic!(
-                        "Failed to create global ref: {} {}",
-                        self.class_name.to_string_lossy(),
-                        self.method_name.to_string_lossy(),
-                    );
-                }
-                (class, method_id)
-            })
-        }
+        let class = *self.class.0.get().expect("Scaffolding not initialized");
+        let method_id = self.once_lock.get_or_init(|| {
+            let id = ((**env).v1_4.GetStaticMethodID)(
+                env,
+                class,
+                self.method_name.as_ptr(),
+                self.sig.as_ptr(),
+            );
+            assert!(
+                !id.is_null(),
+                "Static method not found: {:?} {:?}",
+                self.method_name,
+                self.sig
+            );
+            id
+        });
+        (class, *method_id)
     }
 
     /// Call a static method that returns void

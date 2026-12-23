@@ -164,6 +164,14 @@ impl Package {
             })
     }
 
+    pub fn callback_interfaces(&self) -> impl Iterator<Item = &CallbackInterface> {
+        self.type_definitions.iter().filter_map(|def| match def {
+            TypeDefinition::Class(cls) => cls.callback_interface.as_ref(),
+            TypeDefinition::CallbackInterface(cbi) => Some(cbi),
+            _ => None,
+        })
+    }
+
     pub fn boxes(&self) -> impl Iterator<Item = &BoxedType> {
         self.type_definitions
             .iter()

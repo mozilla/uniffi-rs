@@ -26,7 +26,7 @@ fun {{ object_to_handle }}(obj: {{ type_name }}): kotlin.Long {
         return obj.uniffiCloneHandle()
     } else {
         // Kotlin-implemented interface
-        return {{ cls.handle_map_kt() }}.insert(obj)
+        return Scaffolding.{{ cls.handle_map_kt() }}.insert(obj)
     }
 }
 
@@ -36,7 +36,7 @@ fun {{ handle_to_object }}(handle: kotlin.Long): {{ type_name }} {
         return {{ impl_class_name }}(uniffi.WithHandle, handle)
     } else {
         // Kotlin-implemented interface
-        return {{ cls.handle_map_kt() }}.remove(handle)
+        return Scaffolding.{{ cls.handle_map_kt() }}.remove(handle)
     }
 }
 
