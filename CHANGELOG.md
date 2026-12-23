@@ -42,6 +42,9 @@
   looked up the vtable init function under the new name, which the library doesn't export, and
   renames of the callback interface's methods were ignored once the interface itself was renamed
   ([#2381](https://github.com/mozilla/uniffi-rs/issues/2381)).
+- Swift: the generated `RustBuffer` initializer now takes `uniffiBytes:` instead of `bytes:`, so it
+  no longer clashes with the `Data.bytes` property added in Swift 6.2
+  ([#2803](https://github.com/mozilla/uniffi-rs/issues/2803)).
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 
