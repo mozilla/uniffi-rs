@@ -126,6 +126,13 @@ impl FfiBufferLayoutOracle {
     }
 
     fn add_enum(&mut self, en: &general::Enum) -> Result<()> {
+        if matches!(en.shape, EnumShape::Error { flat: true }) {
+            // Flat errors are always written as an i32 discriminant plus a String value.
+            let layout = self.layout_for_types([&Type::Int32, &Type::String])?;
+            self.layout_map.insert(en.self_type.ty.clone(), layout);
+            return Ok(());
+        }
+
         let mut size = 0;
         let mut align = 1;
 
