@@ -23,12 +23,19 @@ inline fun lowerBytesRef(v: java.nio.ByteBuffer): java.nio.ByteBuffer? {
     return uniffi.lowerBytesRef(v)
 }
 
+// Keep this top-level so JNI receives the class that declares the lifts and callbacks.
+external fun initialize()
+
 object Scaffolding {
     init {
-        // Reference uniffi.Scaffolding to ensure it's init() function runs
-        @Suppress("UNUSED_EXPRESSION")
-        uniffi.Scaffolding
+        // The shared object loads the native library before we can call initialize().
+        uniffi.Scaffolding.ensureInitialized()
+        initialize()
     }
+
+    {%- for cbi in package.callback_interfaces() %}
+    val {{ cbi.handle_map_kt() }} = uniffi.HandleMap<{{ cbi.self_type.type_kt }}>()
+    {%- endfor %}
 
     {%- for (jni_method_name, _, callable) in package.jni_methods() %}
     @JvmName("{{ jni_method_name }}")
