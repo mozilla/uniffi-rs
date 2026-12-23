@@ -42,6 +42,12 @@
   looked up the vtable init function under the new name, which the library doesn't export, and
   renames of the callback interface's methods were ignored once the interface itself was renamed
   ([#2381](https://github.com/mozilla/uniffi-rs/issues/2381)).
+- Python: a callback that raises an exception outside of the `Exception` hierarchy, like `SystemExit`
+  or `KeyboardInterrupt`, now reports an unexpected error to Rust. Previously the call was treated as
+  successful, so Rust used a return value that was never written and could segfault.
+- Kotlin and Python: an async callback that throws something like Kotlin's `NotImplementedError` or
+  Python's `SystemExit` now completes the Rust future with an unexpected error. Previously the future
+  never completed ([#3138](https://github.com/mozilla/uniffi-rs/issues/3138)).
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 

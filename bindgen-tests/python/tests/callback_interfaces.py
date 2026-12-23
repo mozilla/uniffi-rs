@@ -110,6 +110,36 @@ class TestCallbackInterfaces(unittest.TestCase):
             thread.join()
         self.assertEqual(failures, [])
 
+class RaisingCallbackImpl(CallbackImpl):
+    def __init__(self, exception):
+        super().__init__(0)
+        self.exception = exception
+
+    def get_value(self):
+        raise self.exception
+
+    def throw_if_equal(self, numbers):
+        raise self.exception
+
+class TestUnexpectedExceptions(unittest.TestCase):
+    def check_exception(self, exception):
+        cbi = RaisingCallbackImpl(exception)
+        with self.assertRaises(InternalError) as cm:
+            invoke_test_callback_interface_get_value(cbi)
+        self.assertIn(repr(exception), str(cm.exception))
+        with self.assertRaises(TestError.Failure2) as cm:
+            invoke_test_callback_interface_throw_if_equal(cbi, CallbackInterfaceNumbers(a=1, b=2))
+        self.assertIn(repr(exception), cm.exception.data)
+
+    def test_exception(self):
+        self.check_exception(ValueError("unexpected failure"))
+
+    # These inherit from BaseException, but not Exception
+    # (https://github.com/mozilla/uniffi-rs/issues/3138)
+    def test_base_exception(self):
+        self.check_exception(SystemExit(1))
+        self.check_exception(KeyboardInterrupt())
+
 class BoolCallbackImpl(TestBoolCallbackInterface):
     def is_even(self, value):
         return value % 2 == 0

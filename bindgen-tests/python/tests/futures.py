@@ -1,4 +1,5 @@
 from test_package.uniffi_bindgen_tests import *
+import asyncio
 import unittest
 
 class TestFutures(unittest.IsolatedAsyncioTestCase):
@@ -150,6 +151,58 @@ class TestAsyncFallibleCallbackInterfaces(unittest.IsolatedAsyncioTestCase):
             await invoke_test_async_fallible_callback_interface_get_string(cbi, True)
         with self.assertRaises(TestError.Failure1):
             await invoke_test_async_fallible_callback_interface_get_optional_string(cbi, True)
+
+# Unexpected error that we'll throw.
+#
+# This inherits from BaseException, since we want to support errors that don't subclass Exception
+# (https://github.com/mozilla/uniffi-rs/issues/3138)
+class UnexpectedFailure(BaseException):
+    pass
+
+class AsyncRaisingCallbackImpl(TestAsyncCallbackInterface):
+    def __init__(self, exception):
+        self.exception = exception
+
+    async def noop(self):
+        pass
+
+    async def get_value(self):
+        raise self.exception
+
+    async def set_value(self, value):
+        pass
+
+    async def throw_if_equal(self, numbers):
+        raise self.exception
+
+class TestAsyncUnexpectedExceptions(unittest.TestCase):
+    def get_value(self, exception):
+        cbi = AsyncRaisingCallbackImpl(exception)
+        # Use a timeout so that this fails rather than hangs if Rust is never told about the error
+        asyncio.run(asyncio.wait_for(
+            invoke_test_async_callback_interface_get_value(cbi), 10))
+
+    def throw_if_equal(self, exception):
+        cbi = AsyncRaisingCallbackImpl(exception)
+        asyncio.run(asyncio.wait_for(
+            invoke_test_async_callback_interface_throw_if_equal(
+                cbi, CallbackInterfaceNumbers(a=1, b=2)), 10))
+
+    def test_unexpected_exceptions(self):
+        for exception in [ValueError("unexpected failure"), UnexpectedFailure("unexpected failure")]:
+            with self.assertRaises(InternalError) as cm:
+                self.get_value(exception)
+            self.assertIn(repr(exception), str(cm.exception))
+            with self.assertRaises(TestError.Failure2) as cm:
+                self.throw_if_equal(exception)
+            self.assertIn(repr(exception), cm.exception.data)
+
+    def test_system_exit(self):
+        # asyncio stops the event loop for `SystemExit`, this should still work
+        with self.assertRaises(SystemExit):
+            self.get_value(SystemExit(1))
+        with self.assertRaises(SystemExit):
+            self.throw_if_equal(SystemExit(1))
 
 if __name__ == '__main__':
     unittest.main()
