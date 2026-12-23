@@ -244,12 +244,16 @@ impl Package {
         type_nodes.into_values()
     }
 
-    /// Static Rust variable to call the Kotlin lift function from Rust
-    ///
-    /// We create separate variables per package to avoid lookup errors when users generating a
-    /// subset of the packages. When a scaffolding function needs to call one of the lift functions,
-    /// it uses the one from the package where the function was defined.
+    /// Keep user types in their calling package so a subset of bindings can be generated.
+    pub fn local_lift_types(&self) -> impl Iterator<Item = &TypeNode> {
+        self.lift_kt_from_rust_types()
+            .filter(|ty| ty.ty.has_user_type())
+    }
+
     pub fn lift_kt_from_rust_var(&self, type_node: &TypeNode) -> String {
+        if !type_node.ty.has_user_type() {
+            return type_node.shared_lift_var();
+        }
         format!(
             "UNIFFI_CACHED_LIFT_KT_{}_{}",
             self.crate_name.to_uppercase(),

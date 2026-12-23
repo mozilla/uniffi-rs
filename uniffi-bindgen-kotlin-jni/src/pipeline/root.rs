@@ -81,6 +81,15 @@ impl Root {
         })
     }
 
+    /// Built-in lifts can be called from any package without depending on user types.
+    pub fn shared_lift_types(&self) -> impl Iterator<Item = &TypeNode> {
+        let mut seen = HashSet::new();
+        self.packages
+            .iter()
+            .flat_map(Package::lift_kt_from_rust_types)
+            .filter(move |ty| !ty.ty.has_user_type() && seen.insert(ty.id))
+    }
+
     pub fn unique_type_definitions(&self) -> impl Iterator<Item = &TypeDefinition> {
         let mut seen = HashSet::new();
         self.non_user_type_definitions

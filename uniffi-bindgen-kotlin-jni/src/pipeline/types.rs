@@ -462,6 +462,10 @@ impl TypeNode {
         }
     }
 
+    pub fn shared_lift_var(&self) -> String {
+        format!("UNIFFI_CACHED_LIFT_KT_{}", self.id)
+    }
+
     /// Function to lift this type
     ///
     /// This converts one or more FfiTypes into the high-level type.
