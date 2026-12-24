@@ -191,6 +191,8 @@ BindingTrait = "SwiftTrait"
 "BindingTrait.trait_method" = "swiftTraitMethod"
 BindingCallback = "SwiftCallback"
 "BindingCallback.callback_method" = "swiftCallbackMethod"
+# `int` is a C keyword, so this checks the bridging header still compiles (#2805).
+"create_binding_trait_impl.multiplier" = "int"
 
 BindingObject = "SwiftObject"
 # Swift method and arg renaming
