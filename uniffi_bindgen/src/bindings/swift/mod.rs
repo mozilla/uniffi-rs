@@ -72,7 +72,7 @@ pub fn generate(
     }
     let cis = loader.load_cis(&options.source, metadata)?;
     let mut components = loader.load_components(cis, parse_config)?;
-    apply_renames(&mut components);
+    apply_renames(&mut components)?;
     for c in components.iter_mut() {
         // Call derive_ffi_functions after `apply_renames`
         c.ci.derive_ffi_funcs()?;
@@ -176,7 +176,7 @@ pub fn generate_swift_bindings(options: SwiftBindingsOptions) -> Result<()> {
     let metadata = loader.load_metadata(&options.source)?;
     let cis = loader.load_cis(&options.source, metadata)?;
     let mut components = loader.load_components(cis, parse_config)?;
-    apply_renames(&mut components);
+    apply_renames(&mut components)?;
     // Call derive_ffi_funcs after apply_renames()
     for Component { ci, config } in components.iter_mut() {
         ci.derive_ffi_funcs()?;
@@ -253,10 +253,10 @@ pub struct SwiftBindingsOptions {
 }
 
 // A helper for renaming items.
-fn apply_renames(components: &mut Vec<Component<Config>>) {
+fn apply_renames(components: &mut Vec<Component<Config>>) -> Result<()> {
     // Remove excluded items, this happens before renaming
     for c in components.iter_mut() {
-        apply_exclusions(&mut c.ci, &c.config.exclude);
+        apply_exclusions(&mut c.ci, &c.config.exclude)?;
     }
 
     let mut module_renames = HashMap::new();
@@ -274,4 +274,5 @@ fn apply_renames(components: &mut Vec<Component<Config>>) {
             rename(&mut c.ci, &module_renames);
         }
     }
+    Ok(())
 }
