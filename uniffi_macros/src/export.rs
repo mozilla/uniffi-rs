@@ -150,14 +150,24 @@ pub(crate) fn expand_export(
         }
         ExportItem::Struct {
             self_ident,
+            foreign_self_ident,
             uniffi_traits,
-            ..
-        } => utrait::expand_uniffi_trait_export(self_ident, uniffi_traits, include_meta),
+        } => utrait::expand_uniffi_trait_export(
+            self_ident,
+            foreign_self_ident,
+            uniffi_traits,
+            include_meta,
+        ),
         ExportItem::Enum {
             self_ident,
+            foreign_self_ident,
             uniffi_traits,
-            ..
-        } => utrait::expand_uniffi_trait_export(self_ident, uniffi_traits, include_meta),
+        } => utrait::expand_uniffi_trait_export(
+            self_ident,
+            foreign_self_ident,
+            uniffi_traits,
+            include_meta,
+        ),
     }
 }
 

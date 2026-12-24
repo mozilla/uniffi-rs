@@ -15,8 +15,8 @@ use uniffi_meta::{TraitKind, UniffiTraitDiscriminants};
 
 /// Collect and sort traits deterministically.
 /// HashSet iteration order is random per process; sorting ensures reproducible builds.
-fn sorted_traits(args: ExportStructArgs) -> Vec<UniffiTraitDiscriminants> {
-    let mut traits: Vec<UniffiTraitDiscriminants> = args.traits.into_iter().collect();
+fn sorted_traits(args: &ExportStructArgs) -> Vec<UniffiTraitDiscriminants> {
+    let mut traits: Vec<UniffiTraitDiscriminants> = args.traits.iter().copied().collect();
     traits.sort_by_key(|t| *t as isize);
     traits
 }
@@ -42,10 +42,12 @@ pub(super) enum ExportItem {
     },
     Struct {
         self_ident: Ident,
+        foreign_self_ident: Ident,
         uniffi_traits: Vec<UniffiTraitDiscriminants>,
     },
     Enum {
         self_ident: Ident,
+        foreign_self_ident: Ident,
         uniffi_traits: Vec<UniffiTraitDiscriminants>,
     },
 }
@@ -248,13 +250,17 @@ impl ExportItem {
 
     fn from_struct(item: syn::ItemStruct, attr_args: TokenStream) -> syn::Result<Self> {
         let args: ExportStructArgs = syn::parse(attr_args)?;
-        let uniffi_traits = sorted_traits(args);
+        let uniffi_traits = sorted_traits(&args);
         if uniffi_traits.is_empty() {
             Err(syn::Error::new(Span::call_site(),
                 "uniffi::export on a struct must supply a builtin trait name. Did you mean `#[derive(uniffi::Object)]`?"
             ))
         } else {
             Ok(Self::Struct {
+                foreign_self_ident: match &args.name {
+                    Some(name) => Ident::new(name, item.ident.span()),
+                    None => item.ident.clone(),
+                },
                 self_ident: item.ident,
                 uniffi_traits,
             })
@@ -263,13 +269,17 @@ impl ExportItem {
 
     fn from_enum(item: syn::ItemEnum, attr_args: TokenStream) -> syn::Result<Self> {
         let args: ExportStructArgs = syn::parse(attr_args)?;
-        let uniffi_traits = sorted_traits(args);
+        let uniffi_traits = sorted_traits(&args);
         if uniffi_traits.is_empty() {
             Err(syn::Error::new(Span::call_site(),
                 "uniffi::export on an enum must supply a builtin trait name. Did you mean `#[derive(uniffi::Enum)]`?"
             ))
         } else {
             Ok(Self::Enum {
+                foreign_self_ident: match &args.name {
+                    Some(name) => Ident::new(name, item.ident.span()),
+                    None => item.ident.clone(),
+                },
                 self_ident: item.ident,
                 uniffi_traits,
             })

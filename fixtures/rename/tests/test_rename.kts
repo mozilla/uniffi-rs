@@ -8,6 +8,7 @@ import uniffi.uniffi_fixture_rename.*;
 // Test renamed types - should be accessible by their custom names
 val record = RenamedRecord(renamedField = 42)
 assert(record.renamedField == 42)
+assert(record.toString() == "Record { item: 42 }")
 
 val enum1 = RenamedEnum.RenamedVariant
 val enum2 = RenamedEnum.Record(record)
@@ -23,6 +24,13 @@ val obj = RenamedObject.renamedConstructor(123)
 assert(obj is RenamedObject)
 val methodResult = obj.renamedMethod()
 assert(methodResult == 123)
+assert(obj.toString() == "Object(123)")
+val same = RenamedObject.renamedConstructor(123)
+val greater = RenamedObject.renamedConstructor(124)
+assert(obj == same)
+assert(obj != greater)
+assert(obj < greater)
+assert(obj.hashCode() == same.hashCode())
 
 // Test trait method renaming (trait itself keeps original name)
 val traitImpl = createTraitImpl(5)
