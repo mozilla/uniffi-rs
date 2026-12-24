@@ -17,7 +17,7 @@
 //!     Future is dropped in Rust.  For languages that support it, this can be hooked up to
 //!     cancelling the async task for the method.
 
-use crate::{oneshot, LiftReturn, RustCallStatus};
+use crate::{oneshot, RustCallStatus};
 
 /// Callback that's passed to a foreign async functions.
 ///
@@ -30,8 +30,8 @@ pub type ForeignFutureCallback<FfiType> =
 pub struct ForeignFutureResult<T> {
     // Note: for void returns, T is `()`, which isn't directly representable with C since it's a ZST.
     // Foreign code should treat that case as if there was no `return_value` field.
-    return_value: T,
-    call_status: RustCallStatus,
+    pub return_value: T,
+    pub call_status: RustCallStatus,
 }
 
 /// C callback function that's called when the Rust side of a foreign future is dropped
@@ -64,15 +64,16 @@ impl Drop for ForeignFutureDroppedCallbackStruct {
 
 unsafe impl Send for ForeignFutureDroppedCallbackStruct {}
 
-pub async fn foreign_async_call<F, T, UT>(call_scaffolding_function: F) -> T
+pub async fn foreign_async_call<F, FfiType>(
+    call_scaffolding_function: F,
+) -> ForeignFutureResult<FfiType>
 where
-    F: FnOnce(ForeignFutureCallback<T::ReturnType>, u64, &mut ForeignFutureDroppedCallbackStruct),
-    T: LiftReturn<UT>,
+    F: FnOnce(ForeignFutureCallback<FfiType>, u64, &mut ForeignFutureDroppedCallbackStruct),
 {
     // Create a oneshot channel that will receive the result of the callback method
-    let (sender, receiver) = oneshot::channel::<ForeignFutureResult<T::ReturnType>>();
+    let (sender, receiver) = oneshot::channel::<ForeignFutureResult<FfiType>>();
     // Create complete callback/data from the oneshot channel
-    let complete_callback = foreign_future_complete::<T, UT>;
+    let complete_callback = foreign_future_complete::<FfiType>;
     let complete_callback_data = sender.into_raw() as u64;
     // Create a `ForeignFutureDroppedCallback`.
     // Since this is owned by the `Future` that we're generating, when the future is dropped it
@@ -85,14 +86,13 @@ where
         complete_callback_data,
         &mut foreign_future_dropped_callback,
     );
-    // Await the result and use it to return a value
-    let result = receiver.await;
-    T::lift_foreign_return(result.return_value, result.call_status)
+    // Await the result.  The caller lifts it into the method's return type.
+    receiver.await
 }
 
-pub extern "C" fn foreign_future_complete<T: LiftReturn<UT>, UT>(
+pub extern "C" fn foreign_future_complete<FfiType>(
     oneshot_handle: u64,
-    result: ForeignFutureResult<T::ReturnType>,
+    result: ForeignFutureResult<FfiType>,
 ) {
     let channel = unsafe { oneshot::Sender::from_raw(oneshot_handle as *mut ()) };
     channel.send(result);
@@ -101,7 +101,7 @@ pub extern "C" fn foreign_future_complete<T: LiftReturn<UT>, UT>(
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::{Lower, RustBuffer};
+    use crate::{LiftReturn, Lower, RustBuffer};
     use once_cell::sync::OnceCell;
     use std::{
         future::Future,
@@ -127,7 +127,7 @@ mod test {
             let rust_future: Pin<Box<dyn Future<Output = String>>> = {
                 let callback_info = callback_info.clone();
                 let future_dropped_call_count = future_dropped_call_count.clone();
-                Box::pin(foreign_async_call::<_, String, crate::UniFfiTag>(
+                let call = foreign_async_call::<_, RustBuffer>(
                     move |callback, data, out_dropped_callback| {
                         callback_info.set((callback, data)).unwrap();
                         *out_dropped_callback = ForeignFutureDroppedCallbackStruct {
@@ -136,7 +136,14 @@ mod test {
                             callback: Self::future_drapped_callback,
                         };
                     },
-                ))
+                );
+                Box::pin(async move {
+                    let result = call.await;
+                    <String as LiftReturn<crate::UniFfiTag>>::lift_foreign_return(
+                        result.return_value,
+                        result.call_status,
+                    )
+                })
             };
             let rust_future = Some(rust_future);
             let mut mock_foreign_future = Self {

@@ -200,6 +200,38 @@ class TestAsyncTraitInterfaces(unittest.IsolatedAsyncioTestCase):
         del impl
         self.assertEqual(AsyncTraitImpl.ref_count, 0)
 
+class AsyncTraitProviderImpl(AsyncTestTraitInterfaceProvider):
+    async def roundtrip_trait_interface(self, interface):
+        return interface
+
+    async def create_or_throw(self, value):
+        if value == 0:
+            raise TestError.Failure1()
+        return TraitImpl(value)
+
+class TestAsyncTraitInterfaceProviders(unittest.IsolatedAsyncioTestCase):
+    async def test_roundtrip_rust_impl(self):
+        impl = await invoke_async_test_trait_interface_provider_roundtrip_trait_interface(
+            AsyncTraitProviderImpl(), create_test_trait_interface(42))
+        self.assertEqual(impl.get_value(), 42)
+
+    async def test_roundtrip_py_impl(self):
+        impl = await invoke_async_test_trait_interface_provider_roundtrip_trait_interface(
+            AsyncTraitProviderImpl(), TraitImpl(42))
+        self.assertEqual(invoke_test_trait_interface_get_value(impl), 42)
+        del impl
+        self.assertEqual(TraitImpl.ref_count, 0)
+
+    async def test_create_or_throw(self):
+        impl = await invoke_async_test_trait_interface_provider_create_or_throw(
+            AsyncTraitProviderImpl(), 42)
+        self.assertEqual(invoke_test_trait_interface_get_value(impl), 42)
+        del impl
+        self.assertEqual(TraitImpl.ref_count, 0)
+        with self.assertRaises(TestError.Failure1):
+            await invoke_async_test_trait_interface_provider_create_or_throw(
+                AsyncTraitProviderImpl(), 0)
+
 class TestRustOnlyTraitInterfaces(unittest.TestCase):
     def check_rust_only_impl(self, impl):
         with self.assertRaises(TestError.Failure1):

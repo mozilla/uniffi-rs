@@ -218,6 +218,45 @@ await testAsyncSwiftImpl(traitImpl: AsyncTraitImpl(value: 42))
 await testAsyncSwiftImpl(traitImpl: roundtripAsyncTestTraitInterface(interface: AsyncTraitImpl(value: 42)))
 await testAsyncSwiftImpl(traitImpl: roundtripAsyncTestTraitInterfaceList(interfaces: [AsyncTraitImpl(value: 42)])[0])
 
+// Async trait with other trait interfaces in its method signatures
+final class AsyncTraitProviderImpl: AsyncTestTraitInterfaceProvider {
+    func roundtripTraitInterface(interface: TestTraitInterface) async -> TestTraitInterface {
+        return interface
+    }
+
+    func createOrThrow(value: UInt32) async throws -> TestTraitInterface {
+        if value == 0 {
+            throw TestError.Failure1
+        }
+        return TraitImpl(value: value)
+    }
+}
+
+func testAsyncProviderImpl(provider: AsyncTestTraitInterfaceProvider) async {
+    let rustImpl = await invokeAsyncTestTraitInterfaceProviderRoundtripTraitInterface(
+        provider: provider,
+        interface: createTestTraitInterface(value: 42)
+    )
+    assert(rustImpl.getValue() == 42)
+    let swiftImpl = await invokeAsyncTestTraitInterfaceProviderRoundtripTraitInterface(
+        provider: provider,
+        interface: TraitImpl(value: 42)
+    )
+    assert(invokeTestTraitInterfaceGetValue(interface: swiftImpl) == 42)
+    let created = try! await invokeAsyncTestTraitInterfaceProviderCreateOrThrow(provider: provider, value: 42)
+    assert(invokeTestTraitInterfaceGetValue(interface: created) == 42)
+    do {
+        let _ = try await invokeAsyncTestTraitInterfaceProviderCreateOrThrow(provider: provider, value: 0)
+        fatalError("expected createOrThrow to throw")
+    } catch TestError.Failure1 {
+        // expected
+    } catch {
+        fatalError("unexpected error \(error)")
+    }
+}
+
+await testAsyncProviderImpl(provider: AsyncTraitProviderImpl())
+
 // The previous calls created and destroyed a ton of references to the Swift-implemented trait
 // interfaces, check that the refcounts have gone back to 0.
 traitRefCountLock.withLock {
