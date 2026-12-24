@@ -23,6 +23,10 @@
 - Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
   BSD archives over 4 GiB (`__.SYMDEF_64`), or that have no index at all, by checking every object
   member. Previously it reported that no UniFFI metadata was found.
+- `UniffiForeignPointerCell::set` is now `unsafe` and requires `T: Sync`. The generated callback
+  interface init functions (`uniffi_<namespace>_fn_init_callback_vtable_<name>`) are now
+  `unsafe extern "C"` too. Their C ABI is unchanged, but Rust code that calls them needs an
+  `unsafe` block.
 - `[bindings.<language>.rename]` is now applied to the return type of constructors as well. 
   Previously the field kept referring to the pre-rename name, referencing a nonexistent class.
 - A panic while dropping an async future is now caught, like other panics at the FFI boundary.
