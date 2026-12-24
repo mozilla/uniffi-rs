@@ -39,6 +39,8 @@
   ([#2805](https://github.com/mozilla/uniffi-rs/issues/2805)).
 - A panic payload that panics when it's dropped no longer aborts the process if the payload of that
   second panic panics too.
+- Swift binding generation now formats the generated source file in place and tries the next
+  formatter when a command fails.
 - Swift: a method with a `&mut [u8]` / `[ByMutRef] bytes` argument now compiles. The object's
   protocol declared the argument without `inout`, so the class didn't conform to it.
 - Kotlin: an error variant with a `String` or `Option<String>` field named `message` now compiles,
