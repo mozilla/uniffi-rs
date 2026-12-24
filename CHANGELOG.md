@@ -27,6 +27,9 @@
   Previously the field kept referring to the pre-rename name, referencing a nonexistent class.
 - A panic while dropping an async future is now caught, like other panics at the FFI boundary.
   Previously, it aborted the process.
+- Swift: an argument whose name is a C keyword, such as an argument renamed to `int` in
+  `uniffi.toml`, no longer breaks the bridging header. The header now leaves out argument names
+  ([#2805](https://github.com/mozilla/uniffi-rs/issues/2805)).
 - A panic payload that panics when it's dropped no longer aborts the process if the payload of that
   second panic panics too.
 - Swift: a method with a `&mut [u8]` / `[ByMutRef] bytes` argument now compiles. The object's
