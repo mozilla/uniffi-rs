@@ -12,6 +12,10 @@ assert(e == EnumWithDefault.OtherVariant(a="default"))
 // default arguments
 assert(funcWithDefault() == "DEFAULT")
 assert(funcWithDefault("NON-DEFAULT") == "NON-DEFAULT")
+assert(
+    funcWithEscapedDefault() ==
+        "C:\\temp\\new \"hi\" \$arg \${arg} #{arg} #\$0 \\(arg)\r\n\t\u0000\u001bé"
+)
 
 val i = InterfaceWithDefaults()
 assert(i.methodWithDefault() == "DEFAULT")

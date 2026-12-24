@@ -72,10 +72,8 @@ pub(super) fn convert_default_value(
     Ok(match (default_value, type_) {
         (weedle::literal::DefaultValue::Boolean(b), Type::Boolean) => Literal::Boolean(b.0),
         (weedle::literal::DefaultValue::String(s), Type::String) => {
-            // Note that weedle doesn't parse escaped double quotes.
-            // Keeping backends using double quotes (possible for all to date)
-            // means we don't need to escape single quotes. But we haven't spent a lot of time
-            // trying to break default values with weird escapes and quotes.
+            // WebIDL strings have no escape sequences, so this is the value itself and it can't
+            // contain a double quote. Backends escape what is special in their own language.
             Literal::String(s.0.to_string())
         }
         (weedle::literal::DefaultValue::EmptyArray(_), Type::Sequence { .. }) => {
@@ -130,6 +128,10 @@ mod test {
         ));
         assert!(
             matches!(parse_and_convert("\"TEST\"", Type::String)?, Literal::String(v) if v == "TEST")
+        );
+        // A backslash is not an escape in WebIDL
+        assert!(
+            matches!(parse_and_convert(r#""a\nb""#, Type::String)?, Literal::String(v) if v == r"a\nb")
         );
         assert!(
             matches!(parse_and_convert("\"one\"", Type::Enum { name: "E".into(), module_path: "".into() })?, Literal::Enum(v, Type::Enum { name, .. }) if v == "one" && name == "E")

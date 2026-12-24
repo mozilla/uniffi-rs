@@ -25,6 +25,14 @@ pub fn func_with_default(arg: String) -> String {
     arg
 }
 
+// Each of these is special inside a string literal in at least one of the foreign languages.
+#[uniffi::export(default(
+    arg = "C:\\temp\\new \"hi\" $arg ${arg} #{arg} #$0 \\(arg)\r\n\t\0\u{1b}é"
+))]
+pub fn func_with_escaped_default(arg: String) -> String {
+    arg
+}
+
 #[derive(uniffi::Object, Default)]
 pub struct InterfaceWithDefaults;
 
