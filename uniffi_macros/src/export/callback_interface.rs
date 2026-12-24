@@ -267,9 +267,10 @@ fn gen_method_impl(sig: &FnSignature, vtable_cell: &Ident) -> syn::Result<TokenS
             Ident::new("foreign_future_dropped_callback", Span::mixed_site());
         // The body is identical for both async styles; only the method signature and how the
         // future is produced differ.
+        let call_result = Ident::new("call_result", Span::mixed_site());
         let uniffi_call = quote! {
             let #vtable = #vtable_cell.get();
-            ::uniffi::foreign_async_call::<_, #return_ty, crate::UniFfiTag>(
+            let #call_result = ::uniffi::foreign_async_call::<_, #lift_return_type>(
                 move |#future_callback, #future_callback_data, #foreign_future_dropped_callback| {
                     (#vtable.#ident)(
                         self.handle,
@@ -278,7 +279,8 @@ fn gen_method_impl(sig: &FnSignature, vtable_cell: &Ident) -> syn::Result<TokenS
                         #future_callback_data,
                         #foreign_future_dropped_callback
                     );
-            }).await
+            }).await;
+            #lift_foreign_return(#call_result.return_value, #call_result.call_status)
         };
         if *desugared_async {
             // The trait declares the method by hand as a boxed future, so its signature is
