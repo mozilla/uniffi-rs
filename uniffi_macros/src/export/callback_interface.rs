@@ -107,10 +107,13 @@ pub(super) fn trait_impl(
 
         static #vtable_cell: ::uniffi::UniffiForeignPointerCell::<#vtable_type> = ::uniffi::UniffiForeignPointerCell::<#vtable_type>::new();
 
-        #[allow(missing_docs)]
+        /// # Safety
+        ///
+        /// `vtable` must point to a valid vtable that is never freed.
         #[unsafe(no_mangle)]
-        pub extern "C" fn #init_ident(vtable: ::std::ptr::NonNull<#vtable_type>) {
-            #vtable_cell.set(vtable);
+        pub unsafe extern "C" fn #init_ident(vtable: ::std::ptr::NonNull<#vtable_type>) {
+            // SAFETY: the caller guarantees what `set` requires, see `# Safety` above.
+            unsafe { #vtable_cell.set(vtable) };
         }
 
         #[derive(Debug)]
