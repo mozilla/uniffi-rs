@@ -131,6 +131,35 @@ fn generate_emits_configured_module_name() {
 }
 
 #[test]
+fn generate_escapes_callback_argument_names_when_lifting() {
+    let mut ci = ComponentInterface::from_webidl(
+        r#"
+        namespace test {};
+
+        callback interface RangeCallback {
+            void on_range(u32 start, u32 end);
+            [Async]
+            void on_range_async(u32 start, u32 end);
+        };
+
+        [Trait, WithForeign]
+        interface RangeTrait {
+            void on_range(u32 start, u32 end);
+            [Async]
+            void on_range_async(u32 start, u32 end);
+        };
+        "#,
+        "test",
+    )
+    .unwrap();
+    ci.derive_ffi_funcs().unwrap();
+    let src = generate_ruby_bindings(&Config::default(), &ci).unwrap();
+
+    assert_eq!(src.matches("        _end.to_i").count(), 4, "{src}");
+    assert!(!src.contains("\n        end.to_i"), "{src}");
+}
+
+#[test]
 fn generate_rejects_invalid_module_name() {
     let ci = ComponentInterface::from_webidl("namespace test {};", "test").unwrap();
     let config = Config {

@@ -20,6 +20,8 @@
   `_1`, etc. ([#2842](https://github.com/mozilla/uniffi-rs/issues/2842)).
 
 ### What's Fixed
+- Ruby: callback arguments named like Ruby keywords are now escaped consistently in generated
+  callback bodies, so the generated bindings parse correctly ([#3160](https://github.com/mozilla/uniffi-rs/issues/3160)).
 - Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
   BSD archives over 4 GiB (`__.SYMDEF_64`), or that have no index at all, by checking every object
   member. Previously it reported that no UniFFI metadata was found.
