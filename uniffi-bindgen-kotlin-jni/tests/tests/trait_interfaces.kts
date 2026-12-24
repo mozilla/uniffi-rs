@@ -197,6 +197,35 @@ runBlocking {
     )
 }
 
+// Async trait with other trait interfaces in its method signatures
+class AsyncTraitProviderImpl : AsyncTestTraitInterfaceProvider {
+    override suspend fun roundtripTraitInterface(`interface`: TestTraitInterface): TestTraitInterface {
+        return `interface`
+    }
+
+    override suspend fun createOrThrow(value: UInt): TestTraitInterface {
+        if (value == 0u) {
+            throw TestException.Failure1()
+        }
+        return TraitImpl(value)
+    }
+}
+
+runBlocking {
+    val provider = AsyncTraitProviderImpl()
+    checkRustImpl(
+        invokeAsyncTestTraitInterfaceProviderRoundtripTraitInterface(provider, createTestTraitInterface(42u))
+    )
+    checkKtImpl(invokeAsyncTestTraitInterfaceProviderRoundtripTraitInterface(provider, TraitImpl(42u)))
+    checkKtImpl(invokeAsyncTestTraitInterfaceProviderCreateOrThrow(provider, 42u))
+    try {
+        invokeAsyncTestTraitInterfaceProviderCreateOrThrow(provider, 0u)
+        throw RuntimeException("Expected TestException.Failure1")
+    } catch (e: TestException.Failure1) {
+        // Expected
+    }
+}
+
 // Rust-only trait: smoke-test for the #[uniffi::export(rust)] codegen path
 fun checkRustOnlyImpl(impl: TestRustOnlyTraitInterface) {
     try {

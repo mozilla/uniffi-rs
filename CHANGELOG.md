@@ -20,6 +20,9 @@
   `_1`, etc. ([#2842](https://github.com/mozilla/uniffi-rs/issues/2842)).
 
 ### What's Fixed
+- Async methods of a foreign-implemented trait or callback interface that return trait
+  objects, such as `Arc<dyn MyTrait>`, now compile. Previously the build failed with a lifetime
+  error ([#3023](https://github.com/mozilla/uniffi-rs/issues/3023)).
 - Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
   BSD archives over 4 GiB (`__.SYMDEF_64`), or that have no index at all, by checking every object
   member. Previously it reported that no UniFFI metadata was found.
