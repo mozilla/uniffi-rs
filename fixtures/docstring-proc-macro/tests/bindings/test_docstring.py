@@ -19,6 +19,7 @@ else:
     # Previous versions don't
     assert test_multiline.__doc__.strip() == "<docstring-multiline-function>\n    <second-line>"
 assert test_without_docstring.__doc__ is None
+assert test_backslash.__doc__.strip() == r"<docstring-backslash> reads C:\users\me, not \x41 or \N"
 
 # Test enums
 assert EnumTest.__doc__.strip() == "<docstring-enum>"
