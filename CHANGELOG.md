@@ -20,6 +20,9 @@
   `_1`, etc. ([#2842](https://github.com/mozilla/uniffi-rs/issues/2842)).
 
 ### What's Fixed
+- Python: backslashes in doc comments are now escaped in the generated docstrings. Previously a
+  doc comment containing something like `C:\users` made the generated module fail to import with a
+  `SyntaxError` ([#3152](https://github.com/mozilla/uniffi-rs/issues/3152)).
 - Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
   BSD archives over 4 GiB (`__.SYMDEF_64`), or that have no index at all, by checking every object
   member. Previously it reported that no UniFFI metadata was found.
