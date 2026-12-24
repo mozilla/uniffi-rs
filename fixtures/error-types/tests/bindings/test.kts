@@ -90,6 +90,13 @@ try {
 }
 
 try {
+    oopsEnum(6u)
+    throw RuntimeException("Should have failed")
+} catch (e: Exception.Message) {
+    assert(e.message == "the message")
+}
+
+try {
     oopsTuple(0u)
     throw RuntimeException("Should have failed")
 } catch (e: TupleException) {

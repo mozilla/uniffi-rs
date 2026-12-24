@@ -995,6 +995,14 @@ mod filters {
         Ok(KotlinCodeOracle.convert_error_suffix(&name))
     }
 
+    /// Whether an error variant has a field named `message`, which must override `Throwable.message`.
+    #[askama::filter_fn]
+    pub fn has_message_field(v: &Variant, _: &dyn askama::Values) -> Result<bool, askama::Error> {
+        Ok(v.fields()
+            .iter()
+            .any(|f| KotlinCodeOracle.var_name_raw(f.name()) == "message"))
+    }
+
     /// Get the idiomatic Kotlin rendering of an FFI callback function name
     #[askama::filter_fn]
     pub fn ffi_callback_name<S: AsRef<str>>(
