@@ -211,12 +211,43 @@ impl BindgenPathsLayer for CrateConfigSupplier {
         )
     }
 
+    fn get_remote_source_crate(&self, source_crate: &str, crate_name: &str) -> Option<SourceCrate> {
+        let exclude = build_exclude(self.get_package(source_crate)?);
+        let package = self
+            .get_package(crate_name)
+            .or_else(|| self.get_package_by_library_name(crate_name))?;
+        if !can_parse_package(package, &exclude) {
+            return None;
+        }
+        let (crate_name, src_path) = find_src_lib(package)?;
+        Some(SourceCrate {
+            package_name: package.name.to_string(),
+            crate_name,
+            // We only resolve paths to the items of this crate, so we don't work out which
+            // features the dependency graph enables.  This means that we can't find items behind
+            // a feature that a UniFFI crate enabled.  For those, only the path from the `use`
+            // statement or type alias next to the remote type resolves to it.
+            features: package.features.get("default").cloned().unwrap_or_default(),
+            src_path,
+        })
+    }
+
     fn set_build_script_mode(&mut self, mode: bool) {
         self.build_script_mode = mode;
     }
 }
 
 fn should_parse_package(package: &Package, exclude: &HashSet<String>) -> bool {
+    let depends_on_uniffi = package.dependencies.iter().any(|d| d.name == "uniffi");
+
+    depends_on_uniffi && can_parse_package(package, exclude)
+}
+
+/// Check that `skip_parsing` and `exclude_packages` allow parsing a package
+///
+/// This is the only check for packages that remote types are declared for,
+/// since those don't depend on UniFFI.
+fn can_parse_package(package: &Package, exclude: &HashSet<String>) -> bool {
     let skip_parsing = package
         .metadata
         .pointer("/uniffi/skip_parsing")
@@ -229,10 +260,9 @@ fn should_parse_package(package: &Package, exclude: &HashSet<String>) -> bool {
             })
         })
         .unwrap_or_default();
-    let depends_on_uniffi = package.dependencies.iter().any(|d| d.name == "uniffi");
     let excluded = exclude.contains(&package.name.replace("-", "_"));
 
-    depends_on_uniffi && !skip_parsing && !excluded
+    !skip_parsing && !excluded
 }
 
 fn build_exclude(package: &Package) -> HashSet<String> {

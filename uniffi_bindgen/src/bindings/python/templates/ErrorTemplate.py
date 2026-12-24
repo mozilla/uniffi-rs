@@ -39,6 +39,15 @@ class {{ type_name }}:  # type: ignore
         def __getitem__(self, index):
             return self._values[index]
 
+        # Name the values `_0`, `_1`, etc. so that `match` statements can use positional patterns.
+        __match_args__ = ({% for field in variant.fields %}"_{{ loop.index0 }}"{% if !loop.last %}, {% else if loop.first %},{% endif %}{% endfor %})
+    {%-     for field in variant.fields %}
+
+        @property
+        def _{{ loop.index0 }}(self) -> {{ field.type_annotation }}:
+            return self._values[{{ loop.index0 }}]
+    {%-     endfor %}
+
     {%-     else %}
         def __init__(self{% for field in variant.fields %}, {{ field.name }}{% endfor %}):
             {%- if !variant.fields.is_empty() %}

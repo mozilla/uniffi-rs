@@ -321,6 +321,26 @@ impl<'a> TypeRenderer<'a> {
     }
 }
 
+/// Names that the generated code always imports.
+///
+/// These go in the same set as the imports added by the templates, so that a custom type config
+/// that lists one of them doesn't import it twice, which Kotlin rejects as a conflicting import.
+const BASE_IMPORTS: &[&str] = &[
+    "com.sun.jna.Callback",
+    "com.sun.jna.IntegerType",
+    "com.sun.jna.Library",
+    "com.sun.jna.Native",
+    "com.sun.jna.Pointer",
+    "com.sun.jna.Structure",
+    "com.sun.jna.ptr.*",
+    "java.nio.ByteBuffer",
+    "java.nio.ByteOrder",
+    "java.nio.CharBuffer",
+    "java.nio.charset.CodingErrorAction",
+    "java.util.concurrent.ConcurrentHashMap",
+    "java.util.concurrent.atomic.AtomicLong",
+];
+
 #[derive(Template)]
 #[template(syntax = "kt", escape = "none", path = "wrapper.kt")]
 pub struct KotlinWrapper<'a> {
@@ -334,7 +354,10 @@ impl<'a> KotlinWrapper<'a> {
     pub fn new(config: Config, ci: &'a ComponentInterface) -> Result<Self> {
         let type_renderer = TypeRenderer::new(&config, ci);
         let type_helper_code = type_renderer.render()?;
-        let type_imports = type_renderer.imports.into_inner();
+        let mut type_imports = type_renderer.imports.into_inner();
+        type_imports.extend(BASE_IMPORTS.iter().map(|name| ImportRequirement::Import {
+            name: name.to_string(),
+        }));
         Ok(Self {
             config,
             ci,
@@ -1090,6 +1113,41 @@ mod test {
         assert!(KotlinVersion::new(1, 2, 3) > KotlinVersion::new(0, 1, 2));
         assert!(KotlinVersion::new(1, 2, 3) > KotlinVersion::new(0, 100, 0));
         assert!(KotlinVersion::new(10, 0, 0) > KotlinVersion::new(1, 10, 0));
+    }
+
+    #[test]
+    fn custom_type_imports_are_not_duplicated() {
+        let ci = ComponentInterface::from_webidl(
+            r#"
+            namespace test_crate {
+                Url get_url();
+            };
+
+            [Custom]
+            typedef string Url;
+            "#,
+            "test_crate",
+        )
+        .unwrap();
+        // `java.nio.ByteBuffer` is always imported by the generated code.
+        let config: Config = toml::from_str(
+            r#"
+            package_name = "uniffi.test_crate"
+            cdylib_name = "test_crate"
+
+            [custom_types.Url]
+            type_name = "URI"
+            imports = ["java.net.URI", "java.nio.ByteBuffer", "java.net.URI"]
+            lift = "URI({})"
+            lower = "{}.toString()"
+            "#,
+        )
+        .unwrap();
+
+        let bindings = generate_bindings(&config, &ci).unwrap();
+        for import in ["import java.net.URI\n", "import java.nio.ByteBuffer\n"] {
+            assert_eq!(bindings.matches(import).count(), 1, "{import}");
+        }
     }
 
     #[test]

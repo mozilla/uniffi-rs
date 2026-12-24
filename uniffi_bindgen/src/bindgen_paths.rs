@@ -101,6 +101,21 @@ impl BindgenPaths {
             .find_map(|l| l.get_source_crates(source_crate))
     }
 
+    /// Get the source for a crate that a remote type is declared for
+    ///
+    /// These crates don't depend on `uniffi`, we parse them to resolve paths to their items.
+    /// Returns `None` if `crate_name` is not a dependency of `source_crate`,
+    /// or if it was excluded from parsing.
+    pub fn get_remote_source_crate(
+        &self,
+        source_crate: &str,
+        crate_name: &str,
+    ) -> Option<SourceCrate> {
+        self.layers
+            .iter()
+            .find_map(|l| l.get_remote_source_crate(source_crate, crate_name))
+    }
+
     pub fn set_build_script_mode(&mut self, mode: bool) {
         self.build_script_mode = mode;
         for layer in self.layers.iter_mut() {
@@ -162,6 +177,18 @@ pub trait BindgenPathsLayer {
     /// This is used when the `uniffi_bindgen` source is a `Cargo.toml` file
     /// and no single crate is specified with `--crate`.
     fn get_source_crates(&self, _source_crate: &str) -> Option<Vec<SourceCrate>> {
+        None
+    }
+
+    /// Get the source for a crate that a remote type is declared for
+    ///
+    /// `crate_name` is a dependency of `source_crate` that doesn't depend on `uniffi`.
+    /// Return `None` if it can't be found or shouldn't be parsed.
+    fn get_remote_source_crate(
+        &self,
+        _source_crate: &str,
+        _crate_name: &str,
+    ) -> Option<SourceCrate> {
         None
     }
 

@@ -79,7 +79,9 @@ use super::{
     FutureLowerReturn, RustFutureCallback, RustFutureContinuationBoundCallback, RustFuturePoll,
     Scheduler, UniffiCompatibleFuture,
 };
-use crate::{try_rust_call, FfiDefault, LiftArgsError, RustCallResult, RustCallStatus};
+use crate::{
+    drop_catching_panic, try_rust_call, FfiDefault, LiftArgsError, RustCallResult, RustCallStatus,
+};
 use std::{
     future, panic,
     pin::{pin, Pin},
@@ -94,6 +96,7 @@ use std::{
 ///   is ready and `WrappedFuture::complete` which extracts the result.  This matches how our FFI
 ///   functions work.
 /// * Polls the future inside of `rust_call_with_out_status` so that panics can be caught.
+/// * Drops the future inside of `catch_unwind` as well.
 struct WrappedFuture<FfiType> {
     // Create an option for the future and result.
     // This could be a single enum, but makes future pinning harder.
@@ -112,24 +115,42 @@ impl<FfiType> WrappedFuture<FfiType> {
         T: FutureLowerReturn<UT, ReturnType = FfiType>,
     {
         let wrapped_future = async {
-            let mut future = pin!(future);
+            // Wrap the future in an `Option` so that we can drop it as soon as it's ready, inside
+            // `try_rust_call`.
+            let mut future = pin!(Some(future));
             future::poll_fn(move |cx| {
                 let call_result = try_rust_call(
                     // This closure uses a `&mut F` value, which means it's not UnwindSafe by
                     // default.  If the future panics, it may be in an invalid state.
                     //
                     // However, we can safely use `AssertUnwindSafe` since a panic will lead the
-                    // `Err` case below and we will never poll the future again.
-                    panic::AssertUnwindSafe(|| match future.as_mut().poll(cx) {
-                        Poll::Pending => Ok(Poll::Pending),
-                        Poll::Ready(Ok(v)) => T::lower_return(v).map(Poll::Ready),
-                        Poll::Ready(Err(e)) => T::handle_failed_lift(e).map(Poll::Ready),
+                    // `Err` case below, where we drop the future without polling it again.
+                    panic::AssertUnwindSafe(|| {
+                        let poll = future
+                            .as_mut()
+                            .as_pin_mut()
+                            .expect("future polled after completion")
+                            .poll(cx);
+                        let Poll::Ready(result) = poll else {
+                            return Ok(Poll::Pending);
+                        };
+                        future.set(None);
+                        match result {
+                            Ok(v) => T::lower_return(v).map(Poll::Ready),
+                            Err(e) => T::handle_failed_lift(e).map(Poll::Ready),
+                        }
                     }),
                 );
                 match call_result {
                     Ok(Poll::Pending) => Poll::Pending,
                     Ok(Poll::Ready(v)) => Poll::Ready(Ok(v)),
-                    Err(call_status) => Poll::Ready(Err(call_status)),
+                    Err(call_status) => {
+                        // The future panicked, so it may still own state with `Drop` code.  An
+                        // `async fn` drops its locals while unwinding if the `poll()` call panics,
+                        // but a hand-written future might not.
+                        drop_catching_panic(|| future.set(None));
+                        Poll::Ready(Err(call_status))
+                    }
                 }
             })
             .await
@@ -174,7 +195,10 @@ impl<FfiType> WrappedFuture<FfiType> {
     }
 
     fn free(&mut self) {
-        self.future = None;
+        // If the future never completed, then this runs its `Drop` code.  For example, when the
+        // foreign side cancels an async call.
+        let future = self.future.take();
+        drop_catching_panic(move || drop(future));
         self.result = None;
     }
 }

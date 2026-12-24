@@ -179,10 +179,12 @@ pub struct Config {
     generate_case_iterable_conformance: Option<bool>,
     generate_codable_conformance: Option<bool>,
     #[serde(default)]
+    generate_codable_types: HashSet<String>,
+    #[serde(default)]
     custom_types: HashMap<String, CustomTypeConfig>,
     #[serde(default)]
     link_frameworks: Vec<String>,
-    generate_module_imports: Option<bool>,
+    separate_modules_per_crate: Option<bool>,
     #[serde(default)]
     pub(super) external_modules: HashMap<String, String>,
     #[serde(default)]
@@ -298,8 +300,8 @@ impl Config {
     /// Whether to import the Swift module of each external type's crate, so that each crate's
     /// `.swift` file can be compiled into its own module. Default: false, in which case all
     /// generated `.swift` files must be compiled together into a single module.
-    pub fn generate_module_imports(&self) -> bool {
-        self.generate_module_imports.unwrap_or(false)
+    pub fn separate_modules_per_crate(&self) -> bool {
+        self.separate_modules_per_crate.unwrap_or(false)
     }
 
     /// The Swift module that holds the bindings of the crate `crate_name`.
@@ -315,6 +317,71 @@ impl Config {
                 .map(ToString::to_string)
                 .unwrap_or_else(|_| crate_name.to_string()),
         }
+    }
+
+    /// Whether a specific record, enum or error should conform to `Codable`.
+    fn is_codable(&self, name: &str) -> bool {
+        self.generate_codable_conformance() || self.generate_codable_types.contains(name)
+    }
+
+    /// Check that every type in `generate_codable_types` can conform to `Codable`.
+    /// Fails if referenced type isn't in `generate_codable_types`.
+    /// Prints warnings for unknown names.
+    pub(super) fn check_codable_types(&self, ci: &ComponentInterface) -> Result<()> {
+        if self.generate_codable_conformance() {
+            return Ok(());
+        }
+        let mut names: Vec<&String> = self.generate_codable_types.iter().collect();
+        names.sort();
+        let mut errors = vec![];
+        for name in names {
+            let Some(ty) = ci.get_type(name) else {
+                eprintln!(
+                    "warning: Swift: '{name}' in generate_codable_types is not a type in this component"
+                );
+                continue;
+            };
+            let mut local = BTreeSet::new();
+            let mut external = BTreeSet::new();
+            for t in ci.iter_types_in_item(&ty) {
+                match t {
+                    Type::Object { name, .. } => {
+                        if ci.is_external(t) {
+                            external.insert(name.as_str());
+                        } else {
+                            local.insert(name.as_str());
+                        }
+                    }
+                    Type::Record { name, .. } | Type::Enum { name, .. }
+                        if !self.generate_codable_types.contains(name) =>
+                    {
+                        if ci.is_external(t) {
+                            external.insert(name.as_str());
+                        } else {
+                            local.insert(name.as_str());
+                        }
+                    }
+                    _ => (),
+                }
+            }
+            for nested in local {
+                errors.push(format!(
+                    "'{name}' references '{nested}', which must be added to generate_codable_types too"
+                ));
+            }
+            for nested in external {
+                errors.push(format!(
+                    "'{name}' references '{nested}' from another crate, which must be added to generate_codable_types too"
+                ));
+            }
+        }
+        if !errors.is_empty() {
+            anyhow::bail!(
+                "invalid generate_codable_types in [bindings.swift]:\n  {}",
+                errors.join("\n  ")
+            );
+        }
+        Ok(())
     }
 
     /// Extra frameworks to link this Swift module against. This is populated in the modulemap file,
@@ -364,7 +431,7 @@ impl Config {
         }
 
         // Objects can't be Codable at the moment, so we can't derive `Codable` conformance if this Record references one
-        if !contains_object_references && self.generate_codable_conformance() {
+        if !contains_object_references && self.is_codable(rec.name()) {
             conformances.push("Codable");
         }
 
@@ -408,7 +475,7 @@ impl Config {
         }
 
         // Objects can't be Codable at the moment, so we can't derive `Codable` conformance if this Enum references one
-        if !contains_object_references && self.generate_codable_conformance() {
+        if !contains_object_references && self.is_codable(e.name()) {
             conformances.push("Codable");
         }
 
@@ -456,7 +523,7 @@ impl Config {
         }
 
         // Objects can't be Codable at the moment, so we can't derive `Codable` conformance if this Error references one
-        if !contains_object_references && self.generate_codable_conformance() {
+        if !contains_object_references && self.is_codable(e.name()) {
             conformances.push("Codable");
         }
 
@@ -547,9 +614,7 @@ pub fn generate_bindings(config: &Config, ci: &ComponentInterface) -> Result<Bin
     let header = BridgingHeader::new(config, ci)
         .render()
         .context("failed to render Swift bridging header")?;
-    let library = SwiftWrapper::new(config.clone(), ci)
-        .render()
-        .context("failed to render Swift library")?;
+    let library = generate_swift(config, ci)?;
     let modulemap = if config.generate_module_map() {
         Some(
             ModuleMap::new_for_single_component(config, ci)
@@ -682,7 +747,7 @@ impl ModuleMap {
 
 /// The other crates whose types the generated code of `ci` names: the crates of its external types
 /// and of the traits its objects implement.
-pub(super) fn external_crate_names(ci: &ComponentInterface) -> BTreeSet<&str> {
+fn external_crate_names(ci: &ComponentInterface) -> BTreeSet<&str> {
     let trait_types = ci
         .object_definitions()
         .iter()
@@ -694,6 +759,11 @@ pub(super) fn external_crate_names(ci: &ComponentInterface) -> BTreeSet<&str> {
         .filter(|crate_name| *crate_name != ci.crate_name())
         .collect()
 }
+/// Modules that the generated code always imports.
+///
+/// These go in the same set as the imports added by the templates, so that a custom type config
+/// that lists one of them doesn't import it twice.
+const BASE_IMPORTS: &[&str] = &["Foundation"];
 
 #[derive(Template)]
 #[template(syntax = "swift", escape = "none", path = "wrapper.swift")]
@@ -708,7 +778,8 @@ impl<'a> SwiftWrapper<'a> {
     pub fn new(config: Config, ci: &'a ComponentInterface) -> Self {
         let type_renderer = TypeRenderer::new(&config, ci);
         let type_helper_code = type_renderer.render().unwrap();
-        let type_imports = type_renderer.imports.into_inner();
+        let mut type_imports = type_renderer.imports.into_inner();
+        type_imports.extend(BASE_IMPORTS.iter().map(|name| name.to_string()));
         Self {
             config,
             ci,
@@ -726,11 +797,11 @@ impl<'a> SwiftWrapper<'a> {
     }
 
     /// The Swift modules of the other crates whose types this crate uses, when
-    /// `generate_module_imports` is set.
+    /// `separate_modules_per_crate` is set.
     ///
     /// A crate whose module is this crate's own module is skipped: its types are in scope already.
     pub fn module_imports(&self) -> Vec<String> {
-        if !self.config.generate_module_imports() {
+        if !self.config.separate_modules_per_crate() {
             return vec![];
         }
         let own_module = self.config.module_name();
@@ -1261,5 +1332,102 @@ pub mod filters {
         _: &dyn askama::Values,
     ) -> Result<(String, String), askama::Error> {
         Ok(SwiftCodeOracle.object_names(obj))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn codable_config(types: &str) -> Config {
+        toml::from_str(&format!(
+            "module_name = \"test\"\ngenerate_codable_types = [{types}]"
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn custom_type_imports_are_not_duplicated() {
+        let ci = ComponentInterface::from_webidl(
+            r#"
+            namespace test {
+                Url get_url();
+            };
+
+            [Custom]
+            typedef string Url;
+            "#,
+            "test",
+        )
+        .unwrap();
+        // `Foundation` is always imported by the generated code.
+        let config: Config = toml::from_str(
+            r#"
+            module_name = "test"
+
+            [custom_types.Url]
+            type_name = "URL"
+            imports = ["Foundation", "MyModule", "MyModule"]
+            lift = "URL(string: {})!"
+            lower = "{}.absoluteString"
+            "#,
+        )
+        .unwrap();
+        let swift = generate_swift(&config, &ci).unwrap();
+        for import in ["import Foundation\n", "import MyModule\n"] {
+            assert_eq!(swift.matches(import).count(), 1, "{import}");
+        }
+    }
+
+    #[test]
+    fn codable_types_only_listed_types() {
+        let ci = ComponentInterface::from_webidl(
+            r#"
+            namespace test {};
+            enum Inner { "A", "B" };
+            dictionary Outer { sequence<Inner> items; };
+            dictionary Unrelated { string s; };
+            "#,
+            "test",
+        )
+        .unwrap();
+        let config = codable_config(r#""Outer", "Inner", "Typo""#);
+        let swift = generate_swift(&config, &ci).unwrap();
+        assert!(swift.contains("public struct Outer: Equatable, Hashable, Codable {"));
+        assert!(swift.contains("public enum Inner: Equatable, Hashable, Codable {"));
+        assert!(swift.contains("public struct Unrelated: Equatable, Hashable {"));
+    }
+
+    #[test]
+    fn codable_types_error_on_unlisted_nested_type_or_object() {
+        let ci = ComponentInterface::from_webidl(
+            r#"
+            namespace test {};
+            interface Obj { constructor(); };
+            enum Inner { "A", "B" };
+            dictionary Middle { Inner inner; };
+            dictionary Outer { sequence<Middle> items; };
+            dictionary WithObj { Obj obj; };
+            "#,
+            "test",
+        )
+        .unwrap();
+        let err = codable_config(r#""Outer", "Middle", "WithObj""#)
+            .check_codable_types(&ci)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("'Middle' references 'Inner', which must be added"),
+            "{err}"
+        );
+        assert!(
+            err.contains("'Outer' references 'Inner', which must be added"),
+            "{err}"
+        );
+        assert!(
+            err.contains("'WithObj' references 'Obj', which must be added"),
+            "{err}"
+        );
+        assert!(!err.contains("references 'Middle'"), "{err}");
     }
 }

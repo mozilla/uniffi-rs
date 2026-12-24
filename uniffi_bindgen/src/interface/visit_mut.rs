@@ -105,6 +105,7 @@ impl ComponentInterface {
 
             for constructor in object.constructors.iter_mut() {
                 visitor.visit_constructor(&object_name, constructor);
+                visitor.visit_type(&mut constructor.self_type);
 
                 for argument in constructor.arguments.iter_mut() {
                     visitor.visit_argument(argument);
@@ -114,9 +115,14 @@ impl ComponentInterface {
         }
 
         for callback_interface in self.callback_interfaces.iter_mut() {
+            // Capture the original name before any renaming, like for objects above.  Otherwise
+            // `uniffi.toml` keys like "MyCallback.method" wouldn't match once the callback
+            // interface itself has been renamed.
+            let callback_interface_name = callback_interface.name.clone();
+
             visitor.visit_callback_interface(callback_interface);
             for method in callback_interface.methods.iter_mut() {
-                visitor.visit_method(&callback_interface.name, method);
+                visitor.visit_method(&callback_interface_name, method);
 
                 for argument in method.arguments.iter_mut() {
                     visitor.visit_argument(argument);

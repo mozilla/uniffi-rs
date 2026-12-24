@@ -1,0 +1,6 @@
+error: Expected remote type
+  ┌─ src/test_src/invalid_use_remote_type.rs:7:26
+  │
+7 │ uniffi::use_remote_type!(crate::types::NotRemote);
+  │                          ^^^^^^^^^^^^^^^^^^^^^^^ Expected remote type
+

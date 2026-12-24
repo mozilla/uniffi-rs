@@ -76,6 +76,13 @@ pub fn generate(
     for c in components.iter_mut() {
         // Call derive_ffi_functions after `apply_renames`
         c.ci.derive_ffi_funcs()?;
+        if options
+            .crate_filter
+            .as_ref()
+            .is_none_or(|f| c.ci.crate_name() == f)
+        {
+            c.config.check_codable_types(&c.ci)?;
+        }
     }
 
     for Component { ci, config, .. } in components.iter_mut() {
@@ -171,8 +178,9 @@ pub fn generate_swift_bindings(options: SwiftBindingsOptions) -> Result<()> {
     let mut components = loader.load_components(cis, parse_config)?;
     apply_renames(&mut components);
     // Call derive_ffi_funcs after apply_renames()
-    for Component { ci, .. } in components.iter_mut() {
+    for Component { ci, config } in components.iter_mut() {
         ci.derive_ffi_funcs()?;
+        config.check_codable_types(ci)?;
     }
 
     for Component { ci, config } in &components {
@@ -270,7 +278,7 @@ fn apply_renames(components: &mut Vec<Component<Config>>) {
 }
 
 // In library mode we know every crate's configured `module_name`: record them in each component's
-// `external_modules`, so that `generate_module_imports` imports the right module for an external
+// `external_modules`, so that `separate_modules_per_crate` imports the right module for an external
 // type.  An entry the user wrote in `external_modules` is kept.
 fn update_external_modules(components: &mut [Component<Config>]) {
     let modules = HashMap::<String, String>::from_iter(

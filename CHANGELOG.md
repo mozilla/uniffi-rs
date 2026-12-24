@@ -6,6 +6,51 @@
 
 ## [[UnreleasedUniFFIVersion]] (backend crates: [[UnreleasedBackendVersion]]) - (_[[ReleaseDate]]_)
 
+- `uniffi-bindgen-kotlin-jni` now supports `bindings.kotlin.loader_function` for loading the
+  native library with a custom Kotlin function.
+
+[All changes in [[UnreleasedUniFFIVersion]]](https://github.com/mozilla/uniffi-rs/compare/v0.33.0...HEAD).
+
+### What's New
+- Swift: the new `generate_codable_types` option makes selected records and enums
+  conform to `Codable` without enabling `generate_codable_conformance` for every type. Records and
+  enums they reference must be listed too.
+- Python: tuple-style enum and error variants now support positional patterns in `match`
+  statements, for example `case MyEnum.Variant(a, b):`. The values are also available as `_0`,
+  `_1`, etc. ([#2842](https://github.com/mozilla/uniffi-rs/issues/2842)).
+- Swift: the new `separate_modules_per_crate` option imports the Swift module of each external type's
+  crate, so that each crate's generated `.swift` file can be compiled into its own Swift module
+  rather than all of them into one. In library mode each crate's module is its `module_name`.
+
+### What's Fixed
+- Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
+  BSD archives over 4 GiB (`__.SYMDEF_64`), or that have no index at all, by checking every object
+  member. Previously it reported that no UniFFI metadata was found.
+- `[bindings.<language>.rename]` is now applied to the return type of constructors as well. 
+  Previously the field kept referring to the pre-rename name, referencing a nonexistent class.
+- A panic while dropping an async future is now caught, like other panics at the FFI boundary.
+  Previously, it aborted the process.
+- A panic payload that panics when it's dropped no longer aborts the process if the payload of that
+  second panic panics too.
+- Swift: a method with a `&mut [u8]` / `[ByMutRef] bytes` argument now compiles. The object's
+  protocol declared the argument without `inout`, so the class didn't conform to it.
+- Kotlin, Python and Swift: imports listed in a custom type's `imports` config are no longer
+  duplicated when the generated code already imports the same name. In Kotlin, a duplicate import,
+  such as `java.nio.ByteBuffer`, failed to compile
+  ([#2807](https://github.com/mozilla/uniffi-rs/issues/2807)).
+- A UDL file can now end with a `//` comment. Previously the comment was left unparsed and the
+  build failed with "Error parsing the IDL"
+  (via [#1236](https://github.com/mozilla/uniffi-rs/issues/1236)).
+- Kotlin, Swift and Ruby: renaming a callback interface in `uniffi.toml` now works. The bindings
+  looked up the vtable init function under the new name, which the library doesn't export, and
+  renames of the callback interface's methods were ignored once the interface itself was renamed
+  ([#2381](https://github.com/mozilla/uniffi-rs/issues/2381)).
+- Swift: the generated `RustBuffer` initializer now takes `uniffiBytes:` instead of `bytes:`, so it
+  no longer clashes with the `Data.bytes` property added in Swift 6.2
+  ([#2803](https://github.com/mozilla/uniffi-rs/issues/2803)).
+
+## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
+
 ### ⚠️ Breaking Changes ⚠️
 - When the Rust package name and library name differ, foreign bindings now default to using the
   library name as their module name rather than the package name.  The new default matches the name
@@ -37,9 +82,6 @@
   take the status as a pointer into a reusable per-thread buffer, and a `Structure` is only built
   when the call fails. This removes most of the overhead of a call that passes and returns only
   primitives or objects (see [#3011](https://github.com/mozilla/uniffi-rs/issues/3011)).
-- Swift: the new `generate_module_imports` option imports the Swift module of each external type's
-  crate, so that each crate's generated `.swift` file can be compiled into its own Swift module
-  rather than all of them into one. In library mode each crate's module is its `module_name`.
 
 ### What's Fixed
 - The `wasm-unstable-single-threaded` feature now applies to every WASM target (`target_family = "wasm"`),
@@ -65,6 +107,10 @@
 - Python: event-loop lookup now prefers the calling thread's running loop, falling back to the one
   passed to `uniffi_set_event_loop`.
 - Python: rename `uniffi_set_event_loop` to `uniffi_set_default_event_loop`
+- Fixed compile errors when exporting ambiguous method names [#2937](https://github.com/mozilla/uniffi-rs/pull/2937)
+- Swift: Fixed more strict concurrency errors
+- Python: Fixed mypy errors
+- Python: Include custom types to the `__all__` attribute.
 - Kotlin and Swift: escape `/*` and `*/` in docstrings, which previously generated code that would not compile
   (via [#2411](https://github.com/mozilla/uniffi-rs/issues/2411)).
 - Kotlin: zero-copy `&[u8]` and `&mut [u8]` arguments now borrow the bytes between the
@@ -89,7 +135,7 @@
 
 - `[ByMutRef] bytes` / `&mut [u8]` arguments cross the FFI as the same `ForeignBytes` value as `[ByRef]` / `&[u8]` — the two are ABI-identical. Metadata carries the mutable flag as `FnParamMetadata.by_mut_ref` (read it via `is_borrowed_bytes_mut()`); a generator that wants a writable foreign buffer reads that flag, otherwise the argument acts like a read-only borrow. This bumps the metadata contract version to 31. ([#2940](https://github.com/mozilla/uniffi-rs/pull/2940))
 
-[All changes in [[UnreleasedUniFFIVersion]]](https://github.com/mozilla/uniffi-rs/compare/v0.32.2...HEAD).
+[All changes in v0.33.0](https://github.com/mozilla/uniffi-rs/compare/v0.32.2...v0.33.0).
 
 ## v0.32.2 (backend crates: v0.32.2) - (_2026-09-22_)
 
@@ -128,7 +174,6 @@
 
 - Fixed bug that sometimes prevented renaming items inside a submodule [#2792](https://github.com/mozilla/uniffi-rs/pull/2792)
 - Exempted `UniFfiTag` from `clippy::exhaustive_structs` since downstream projects may depend on it [#2809](https://github.com/mozilla/uniffi-rs/pull/2809)
-- Fixed compile errors when exporting ambiguous method names [#2937](https://github.com/mozilla/uniffi-rs/pull/2937)
 - Ruby: Code for all kinds of enums and custom types is now correctly generated #2880 and #2891
 
 ### ⚠️ Breaking Changes for external bindings authors ⚠️

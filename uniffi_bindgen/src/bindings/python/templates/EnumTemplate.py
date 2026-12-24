@@ -76,6 +76,15 @@ class {{ variant.class_name_py }}({{ type_name }}):
     def __getitem__(self, index):
         return self._values[index]
 
+    # Name the values `_0`, `_1`, etc. so that `match` statements can use positional patterns.
+    __match_args__ = ({% for field in variant.fields %}"_{{ loop.index0 }}"{% if !loop.last %}, {% else if loop.first %},{% endif %}{% endfor %})
+{%-     for field in variant.fields %}
+
+    @property
+    def _{{ loop.index0 }}(self) -> {{ field.type_annotation }}:
+        return self._values[{{ loop.index0 }}]
+{%-     endfor %}
+
 {% filter indent(4) %}
 {% include "UniffiTraitImpls.py" %}
 {% endfilter %}

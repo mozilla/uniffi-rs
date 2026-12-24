@@ -39,6 +39,13 @@ impl From<Handle> for i64 {
     }
 }
 
+// And `From<i64> for Handle` is used to lift the `i64` back into a `Handle`
+impl From<i64> for Handle {
+    fn from(val: i64) -> Self {
+        Handle(val)
+    }
+}
+
 uniffi::custom_type!(Handle, i64);
 ```
 and `Handle` can be used in Rust, while foreign bindings will use `i64` (or optionally converted, see below)

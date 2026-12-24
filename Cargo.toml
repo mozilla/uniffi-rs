@@ -47,8 +47,6 @@ members = [
   "bindgen-tests/swift/omit-labels",
   "bindgen-tests/swift/bridging-header-compile",
   "bindgen-tests/swift/link-frameworks",
-  "bindgen-tests/swift/separate-modules",
-  "bindgen-tests/swift/separate-modules-source",
 
   "fixtures/benchmarks",
   "fixtures/coverall",
@@ -91,6 +89,7 @@ members = [
   "fixtures/large-error",
   "fixtures/enum-types",
   "fixtures/wasm-unstable-single-threaded",
+  "fixtures/archive-extract",
   "fixtures/multi-arch-extract",
   "fixtures/mutable-records",
 ]
@@ -98,4 +97,4 @@ members = [
 resolver = "2"
 
 [workspace.dependencies]
-uniffi = { path = "./uniffi", version = "0.32" }
+uniffi = { path = "./uniffi", version = "0.33" }

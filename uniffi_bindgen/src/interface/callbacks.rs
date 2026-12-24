@@ -45,6 +45,10 @@ use super::{AsType, Callable, Type, TypeIterator};
 #[derive(Debug, Clone, Checksum)]
 pub struct CallbackInterface {
     pub(super) name: String,
+    /// The name of the Rust trait.  `name` can be changed by a `uniffi.toml` rename, but the FFI
+    /// symbols that the scaffolding exports are always derived from the Rust name.
+    #[checksum_ignore]
+    pub(super) orig_name: String,
     pub(super) module_path: String,
     pub(super) methods: Vec<Method>,
     // We don't include the FFIFunc in the hash calculation, because:
@@ -78,7 +82,7 @@ impl CallbackInterface {
 
     pub(super) fn derive_ffi_funcs(&mut self) {
         self.ffi_init_callback =
-            FfiFunction::callback_init(&self.module_path, &self.name, vtable_name(&self.name));
+            FfiFunction::callback_init(&self.module_path, &self.orig_name, vtable_name(&self.name));
     }
 
     /// FfiCallbacks to define for our methods.
@@ -132,6 +136,7 @@ impl TryFrom<uniffi_meta::CallbackInterfaceMetadata> for CallbackInterface {
 
     fn try_from(meta: uniffi_meta::CallbackInterfaceMetadata) -> anyhow::Result<Self> {
         Ok(Self {
+            orig_name: meta.name.clone(),
             name: meta.name,
             module_path: meta.module_path,
             methods: Default::default(),

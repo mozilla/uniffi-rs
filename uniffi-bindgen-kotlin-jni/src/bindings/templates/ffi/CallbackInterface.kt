@@ -1,7 +1,4 @@
 {%- let type_name = cbi.self_type.type_kt %}
-
-public val {{ cbi.handle_map_kt() }} = uniffi.HandleMap<{{ type_name }}>();
-
 {%- for meth in cbi.methods %}
 {%- if !meth.callable.is_async %}
 fun {{ meth.dispatch_fn_kt }}(
@@ -18,14 +15,19 @@ fun {{ meth.dispatch_fn_kt }}(
 {%- else %}
 {%- endmatch %}
 {
-    val uniffiObj = {{ cbi.handle_map_kt() }}.get(uniffiHandle)
+    val uniffiObj = Scaffolding.{{ cbi.handle_map_kt() }}.get(uniffiHandle)
 
+    {%- if let Some(args_buffer) = meth.callable.args_buffer %}
+    {%- filter indent(4) %}{% include "CallbackArgsBuffer.kt" %}{% endfilter %}
+    {%- endif %}
     {%- for arg in meth.callable.arguments %}
+    {%- if !arg.uses_buffer() %}
     val {{ arg.name_kt() }} = {{ arg.ty.lift_fn_kt() }}(
         {%- for ffi_arg in arg.ffi_args() %}
         {{ ffi_arg.name_kt() }},
         {%- endfor %}
     )
+    {%- endif %}
     {%- endfor %}
 
     {%- match meth.callable.throws_type() %}
@@ -84,14 +86,19 @@ fun {{ meth.dispatch_fn_kt }}(
     @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
     kotlinx.coroutines.GlobalScope.launch uniffiCoroutineBlock@ {
         try {
-            val uniffiObj = {{ cbi.handle_map_kt() }}.get(uniffiHandle)
+            val uniffiObj = Scaffolding.{{ cbi.handle_map_kt() }}.get(uniffiHandle)
 
+            {%- if let Some(args_buffer) = meth.callable.args_buffer %}
+            {%- filter indent(12) %}{% include "CallbackArgsBuffer.kt" %}{% endfilter %}
+            {%- endif %}
             {%- for arg in meth.callable.arguments %}
+            {%- if !arg.uses_buffer() %}
             val {{ arg.name_kt() }} = {{ arg.ty.lift_fn_kt() }}(
                 {%- for ffi_arg in arg.ffi_args() %}
                 {{ ffi_arg.name_kt() }},
                 {%- endfor %}
             )
+            {%- endif %}
             {%- endfor %}
 
             {%- match meth.callable.throws_type() %}
@@ -140,16 +147,16 @@ fun {{ meth.dispatch_fn_kt }}(
 {%- endfor %}
 
 fun {{ cbi.free_fn_kt() }}(handle: kotlin.Long) {
-    {{ cbi.handle_map_kt() }}.remove(handle)
+    Scaffolding.{{ cbi.handle_map_kt() }}.remove(handle)
 }
 
 {%- if !cbi.for_trait_interface %}
 fun {{ cbi.self_type.lower_fn_kt() }}(value: {{ type_name }}): kotlin.Long {
-    return {{ cbi.handle_map_kt() }}.insert(value)
+    return Scaffolding.{{ cbi.handle_map_kt() }}.insert(value)
 }
 
 fun {{ cbi.self_type.write_fn_kt() }}(buf: java.nio.ByteBuffer, offset: kotlin.Int, value: {{ type_name }}) {
-    writeLong(buf, offset, {{ cbi.handle_map_kt() }}.insert(value))
+    writeLong(buf, offset, Scaffolding.{{ cbi.handle_map_kt() }}.insert(value))
 }
 
 // Note: no read/lift function, since callback interfaces can't be passed back from Rust to Kotlin

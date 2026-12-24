@@ -91,6 +91,15 @@ pub struct LibraryOptions {
 
 /// Run `uniffi-bindgen generate` and output to the temp directory
 pub fn generate_sources(tempdir: &Utf8Path, language: bindings::TargetLanguage) {
+    generate_sources_with_config(tempdir, language, None)
+}
+
+/// Run `uniffi-bindgen generate` with a global config file and output to the temp directory
+pub fn generate_sources_with_config(
+    tempdir: &Utf8Path,
+    language: bindings::TargetLanguage,
+    config: Option<Utf8PathBuf>,
+) {
     let source = match language {
         bindings::TargetLanguage::Kotlin => "src:uniffi-bindgen-tests-kotlin",
         bindings::TargetLanguage::Python => "src:uniffi-bindgen-tests-python",
@@ -103,6 +112,7 @@ pub fn generate_sources(tempdir: &Utf8Path, language: bindings::TargetLanguage) 
         source: source.into(),
         format: false,
         out_dir: tempdir.to_path_buf(),
+        config_override: config,
         ..bindings::GenerateOptions::default()
     })
     .unwrap();

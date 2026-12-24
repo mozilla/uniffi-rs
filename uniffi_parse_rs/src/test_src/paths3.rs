@@ -1,6 +1,6 @@
 use url::Url;
 
-#[derive(uniffi::Record)]
+#[uniffi::remote(Record)]
 struct RemoteRecord { }
 
 uniffi::custom_type!(Url, String, {

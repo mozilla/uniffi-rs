@@ -173,11 +173,11 @@ module since the generated code expects that it can access external types
 without importing them.
 
 To compile each crate's `.swift` file into a Swift module of its own instead, set
-`generate_module_imports` in the `uniffi.toml` of each crate that uses external types:
+`separate_modules_per_crate` in the `uniffi.toml` of each crate that uses external types:
 
 ```toml
 [bindings.swift]
-generate_module_imports = true
+separate_modules_per_crate = true
 ```
 
 The generated code then has an `import` of the Swift module of each crate whose types it uses, so

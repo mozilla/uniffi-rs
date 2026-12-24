@@ -12,6 +12,8 @@ const val UNIFFI_RUST_FUTURE_COMPLETE = 2
 
 class InternalException(message: kotlin.String) : Exception(message)
 
+external fun initialize()
+
 fun uniffiContinuationResume(continuation: kotlin.coroutines.Continuation<kotlin.Boolean>) {
     continuation.resumeWith(Result.success(false))
 }
@@ -21,11 +23,16 @@ fun uniffiContinuationResume(continuation: kotlin.coroutines.Continuation<kotlin
   */
 object Scaffolding {
     init {
-        System.loadLibrary("{{ cdylib }}")
-        Scaffolding.ffiBufferCheckSupport()
+        {%- if let Some(loader_function) = root.loader_function()? %}
+        {{ loader_function }}()
+        {%- else %}
+        System.loadLibrary("{{ root.cdylib_name()? }}")
+        {%- endif %}
+        initialize()
     }
 
-    @JvmStatic external fun ffiBufferCheckSupport()
+    fun ensureInitialized() = Unit
+
     @JvmStatic external fun ffiBufferAlloc(capacity: kotlin.Int): java.nio.ByteBuffer
     @JvmStatic external fun ffiBufferFree(buf: java.nio.ByteBuffer)
     @JvmStatic external fun ffiBufferReadString(buf: java.nio.ByteBuffer, offset: kotlin.Int): kotlin.String

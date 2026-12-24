@@ -76,6 +76,11 @@ incWindow.position(1)
 incrementBytes(incWindow)
 assert(allBytes(incWindow) == listOf<Byte>(9, 10, 10, 10, 10))
 
+// In a method too.
+val fillByMethod = ByteBuffer.allocateDirect(4)
+ByteFiller().fill(fillByMethod)
+assert(allBytes(fillByMethod) == listOf<Byte>(0, 1, 2, 3))
+
 // Empty buffer must not crash.
 val empty = ByteBuffer.allocateDirect(0)
 fillBytes(empty)

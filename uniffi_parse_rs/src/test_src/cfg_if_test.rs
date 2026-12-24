@@ -12,3 +12,16 @@ cfg_if! {
         pub struct RecordC;
     }
 }
+
+cfg_if! {
+    if #[cfg(false)] {
+        #[derive(uniffi::Record)]
+        pub struct BoolRecordFalse;
+    } else if #[cfg(true)] {
+        #[derive(uniffi::Record)]
+        pub struct BoolRecordTrue;
+    } else {
+        #[derive(uniffi::Record)]
+        pub struct BoolRecordElse;
+    }
+}

@@ -3,6 +3,10 @@
 pub struct Feature1 {
     #[cfg(feature = "feature2")]
     feature_2: bool,
+    #[cfg(true)]
+    cfg_true_field: bool,
+    #[cfg(false)]
+    cfg_false_field: bool,
 }
 
 #[derive(uniffi::Enum)]
@@ -10,10 +14,17 @@ pub struct Feature1 {
 pub enum NotFeature1 {
     #[cfg(feature = "feature3")]
     Feature3,
+    #[cfg(true)]
+    CfgTrueVariant,
+    #[cfg(false)]
+    CfgFalseVariant,
 }
 
 #[derive(uniffi::Object)]
 pub struct Object { }
+
+#[cfg(false)]
+pub struct Object;
 
 #[cfg(feature = "feature1")]
 #[uniffi::export]
@@ -47,3 +58,41 @@ pub enum EnumOrError {}
 #[cfg_attr(feature = "feature1", uniffi::export(name="renamed_feature1"))]
 #[cfg_attr(not(feature = "feature1"), uniffi::export(name="renamed_no_feature1"))]
 pub fn function_to_rename() { }
+
+#[cfg(true)]
+#[uniffi::export]
+pub fn cfg_true_fn() { }
+
+#[cfg(false)]
+#[uniffi::export]
+pub fn cfg_false_fn() { }
+
+#[cfg(not(false))]
+#[uniffi::export]
+pub fn cfg_not_false_fn() { }
+
+#[cfg(all(true, feature = "feature1"))]
+#[uniffi::export]
+pub fn cfg_true_and_feature1() { }
+
+#[cfg(any(false, feature = "feature2"))]
+#[uniffi::export]
+pub fn cfg_false_or_feature2() { }
+
+#[cfg_attr(true, uniffi::export)]
+pub fn cfg_attr_true() { }
+
+#[cfg_attr(false, uniffi::export)]
+pub fn cfg_attr_false() { }
+
+#[cfg(true)]
+pub mod cfg_true_mod {
+    #[derive(uniffi::Record)]
+    pub struct CfgTrueModRecord;
+}
+
+#[cfg(false)]
+pub mod cfg_false_mod {
+    #[derive(uniffi::Record)]
+    pub struct CfgFalseModRecord;
+}

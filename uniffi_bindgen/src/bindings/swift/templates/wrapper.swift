@@ -6,7 +6,6 @@
 {%- call swift::docstring_value(ci.namespace_docstring(), 0) %}{% endcall %}
 
 {%- import "macros.swift" as swift %}
-import Foundation
 {%- for imported_class in self.imports() %}
 import {{ imported_class }}
 {%- endfor %}

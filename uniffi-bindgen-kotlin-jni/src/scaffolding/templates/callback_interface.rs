@@ -6,10 +6,27 @@ struct {{ cbi.impl_struct_rs() }} {
     handle: i64,
 }
 
-{%- if cbi.has_async_method() %}#[uniffi::deps::async_trait::async_trait]{% endif %}
+{%- if cbi.has_declared_async_method() %}#[uniffi::deps::async_trait::async_trait]{% endif %}
 impl {{ trait_name }} for {{ cbi.impl_struct_rs() }} {
     {%- for meth in cbi.methods %}
     {%- let receiver = meth.callable.receiver.as_ref().expect("Callback interface receiver not set") %}
+    {#- A method that is async because it returns a hand-written boxed future (rather than
+        `async` / `#[async_trait]`) must be implemented as a plain `fn` returning
+        `Pin<Box<dyn Future<…>>>` so its (late-bound) signature matches the trait. Methods
+        declared with `async` are implemented via `#[async_trait]` as `async fn`. #}
+    {%- if meth.callable.desugared_async %}
+    fn {{ meth.callable.name_rs() }}(
+        {%- if receiver.pass_by.is_borrowed() %}
+        &self,
+        {%- else %}
+        self: ::std::sync::Arc<Self>,
+        {%- endif %}
+        {%- for a in meth.callable.arguments %}
+        {{ a.name_rs() }}: {{ a.ty.type_rs }},
+        {%- endfor %}
+    ) -> ::std::pin::Pin<::std::boxed::Box<dyn ::std::future::Future<Output = {{ meth.callable.result.return_type_rs() }}> + ::std::marker::Send + {% if receiver.pass_by.is_borrowed() %}'_{% else %}'static{% endif %}>> {
+        ::std::boxed::Box::pin(async move {
+    {%- else %}
     {% if meth.callable.is_async %}async {% endif %}fn {{ meth.callable.name_rs() }}(
         {%- if receiver.pass_by.is_borrowed() %}
         &self,
@@ -20,6 +37,7 @@ impl {{ trait_name }} for {{ cbi.impl_struct_rs() }} {
         {{ a.name_rs() }}: {{ a.ty.type_rs }},
         {%- endfor %}
     ) -> {{ meth.callable.result.return_type_rs() }} {
+    {%- endif %}
         unsafe {
             let uniffi_result = {{ meth.dispatch_fn_rs }}(
                 self.handle,
@@ -46,6 +64,9 @@ impl {{ trait_name }} for {{ cbi.impl_struct_rs() }} {
                 }
             }
         }
+    {%- if meth.callable.desugared_async %}
+        })
+    {%- endif %}
     }
     {%- endfor %}
 }
@@ -61,7 +82,7 @@ unsafe fn {{ meth.dispatch_fn_rs }}(
     {%- endfor %}
 ) -> uniffi::Result<{{ meth.callable.result.return_type_rs() }}> {
     static METHOD: uniffi_jni::CachedStaticMethod = uniffi_jni::CachedStaticMethod::new(
-        c"{{ cbi.package_jni_path() }}/uniffi/UniffiKt",
+        &UNIFFI_SCAFFOLDING_{{ cbi.crate_name|upper }},
         c"{{ meth.dispatch_fn_kt }}",
         c"{{ meth.jni_signature() }}",
     );
@@ -71,9 +92,21 @@ unsafe fn {{ meth.dispatch_fn_rs }}(
         let mut return_value: ::std::option::Option<{{ meth.callable.result.return_type_rs() }}> = ::std::option::Option::None;
         {%- endif %}
 
+        {%- if let Some(args_buffer) = meth.callable.args_buffer %}
+        // There are too many arguments to pass them directly, so some are packed in a FFI buffer
+        let uniffi_args_capacity = {{ args_buffer.size }};
+        let uniffi_args_ptr = uniffi::ffibuffer::alloc(uniffi_args_capacity)?;
+        {%- endif %}
         {%- for arg in meth.callable.arguments %}
+        {%- if let ArgumentFfi::Buffer { offset } = arg.ffi %}
+        {{ arg.ty.write_fn_rs() }}(uniffi_args_ptr.add({{ offset }}), {{ arg.name_rs() }})?;
+        {%- else %}
         let uniffi_arg_lowered{{ arg.index }} = {{ arg.ty.lower_fn_rs() }}(uniffi_env, {{ arg.name_rs() }})?;
+        {%- endif %}
         {%- endfor %}
+        {%- if meth.callable.args_buffer.is_some() %}
+        let uniffi_args_buffer = uniffi_jni::lower_buffer(uniffi_env, uniffi_args_ptr, uniffi_args_capacity)?;
+        {%- endif %}
 
         let uniffi_result = METHOD.{{ meth.jni_method_call_name() }}(uniffi_env, [
             uniffi_jni::jvalue {
@@ -85,12 +118,19 @@ unsafe fn {{ meth.dispatch_fn_rs }}(
             },
             {%- endif %}
             {%- for arg in meth.callable.arguments %}
+            {%- if !arg.uses_buffer() %}
             {%- for (var, ffi_type) in arg.ty.ffi_values_rs(format!("uniffi_arg_lowered{}", arg.index)) %}
             uniffi_jni::jvalue {
                 {{ ffi_type.jvalue_field() }}: {{ var }},
             },
             {%- endfor %}
+            {%- endif %}
             {%- endfor %}
+            {%- if meth.callable.args_buffer.is_some() %}
+            uniffi_jni::jvalue {
+                l: uniffi_args_buffer,
+            },
+            {%- endif %}
         ]);
 
         match uniffi_result {
@@ -143,16 +183,28 @@ async unsafe fn {{ meth.dispatch_fn_rs }}(
     {%- endfor %}
 ) -> uniffi::Result<{{ meth.callable.result.return_type_rs() }}> {
     static METHOD: uniffi_jni::CachedStaticMethod = uniffi_jni::CachedStaticMethod::new(
-        c"{{ cbi.package_jni_path() }}/uniffi/UniffiKt",
+        &UNIFFI_SCAFFOLDING_{{ cbi.crate_name|upper }},
         c"{{ meth.dispatch_fn_kt }}",
         c"{{ meth.jni_signature() }}",
     );
 
     let (uniffi_sender, uniffi_receiver) = uniffi::oneshot::channel::<uniffi::Result<{{ meth.callable.result.return_type_rs() }}>>();
     uniffi_jni::attach_current_thread(uniffi_get_global_jvm(), |uniffi_env| -> uniffi::Result<()> {
+        {%- if let Some(args_buffer) = meth.callable.args_buffer %}
+        // There are too many arguments to pass them directly, so some are packed in a FFI buffer
+        let uniffi_args_capacity = {{ args_buffer.size }};
+        let uniffi_args_ptr = uniffi::ffibuffer::alloc(uniffi_args_capacity)?;
+        {%- endif %}
         {%- for arg in meth.callable.arguments %}
+        {%- if let ArgumentFfi::Buffer { offset } = arg.ffi %}
+        {{ arg.ty.write_fn_rs() }}(uniffi_args_ptr.add({{ offset }}), {{ arg.name_rs() }})?;
+        {%- else %}
         let uniffi_arg_lowered_{{ arg.index }} = {{ arg.ty.lower_fn_rs() }}(uniffi_env, {{ arg.name_rs() }})?;
+        {%- endif %}
         {%- endfor %}
+        {%- if meth.callable.args_buffer.is_some() %}
+        let uniffi_args_buffer = uniffi_jni::lower_buffer(uniffi_env, uniffi_args_ptr, uniffi_args_capacity)?;
+        {%- endif %}
 
         METHOD.{{ meth.jni_method_call_name() }}(uniffi_env, [
             uniffi_jni::jvalue {
@@ -162,12 +214,19 @@ async unsafe fn {{ meth.dispatch_fn_rs }}(
                 j: uniffi_sender.into_raw().expose_provenance() as ::std::primitive::i64,
             },
             {%- for arg in meth.callable.arguments %}
+            {%- if !arg.uses_buffer() %}
             {%- for (var, ffi_type) in arg.ty.ffi_values_rs(format!("uniffi_arg_lowered_{}", arg.index)) %}
             uniffi_jni::jvalue {
                 {{ ffi_type.jvalue_field() }}: {{ var }},
             },
             {%- endfor %}
+            {%- endif %}
             {%- endfor %}
+            {%- if meth.callable.args_buffer.is_some() %}
+            uniffi_jni::jvalue {
+                l: uniffi_args_buffer,
+            },
+            {%- endif %}
         ]).to_anyhow_result(uniffi_env, "{{ meth.jni_method_call_name() }}")?;
         uniffi::Result::Ok(())
     })?;
@@ -179,7 +238,7 @@ async unsafe fn {{ meth.dispatch_fn_rs }}(
 impl Drop for {{ cbi.impl_struct_rs() }} {
     fn drop(&mut self) {
         static METHOD: uniffi_jni::CachedStaticMethod = uniffi_jni::CachedStaticMethod::new(
-            c"{{ cbi.package_jni_path() }}/uniffi/UniffiKt",
+            &UNIFFI_SCAFFOLDING_{{ cbi.crate_name|upper }},
             c"{{ cbi.free_fn_kt() }}",
             c"(J)V",
         );
