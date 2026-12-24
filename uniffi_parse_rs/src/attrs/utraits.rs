@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-use syn::{spanned::Spanned, Meta};
+use syn::{spanned::Spanned, LitStr, Meta};
 
 use crate::{attrs::meta_is_uniffi_export, paths::LookupCache, Error, Ir, RPath, Result};
 
@@ -13,6 +13,7 @@ pub struct UniffiTraitAttrs {
     eq: bool,
     hash: bool,
     ord: bool,
+    name: Option<String>,
 }
 
 impl UniffiTraitAttrs {
@@ -39,6 +40,10 @@ impl UniffiTraitAttrs {
                         parsed.ord = true;
                     } else if meta.path.is_ident("Hash") {
                         parsed.hash = true;
+                    } else if meta.path.is_ident("name") {
+                        meta.value()?;
+                        let name: LitStr = meta.input.parse()?;
+                        parsed.name = Some(name.value());
                     } else {
                         return Err(meta.error("Invalid attribute"));
                     }
@@ -55,7 +60,7 @@ impl UniffiTraitAttrs {
         self_ty: uniffi_meta::Type,
     ) -> Result<Vec<uniffi_meta::UniffiTraitMetadata>> {
         let mut metadata = vec![];
-        let Some(self_name) = self_ty.name() else {
+        let Some(self_name) = self.name.as_deref().or(self_ty.name()) else {
             return Err(Error::internal(
                 "uniffi_trait_method_metadata: invalid self type: {self_ty:?}",
             ));

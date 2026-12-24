@@ -8,14 +8,16 @@ mod submodule {
         Enum::Record(record)
     }
 
-    #[derive(uniffi::Record)]
+    #[derive(Debug, uniffi::Record)]
     #[uniffi(name = "RenamedRecord")]
+    #[uniffi::export(Debug, name = "RenamedRecord")]
     pub struct Record {
         #[uniffi(name = "renamed_field")]
         item: i32,
     }
 
-    #[derive(uniffi::Enum)]
+    #[derive(Debug, uniffi::Enum)]
+    #[uniffi::export(Debug, name = "RenamedEnum")]
     #[uniffi(name = "RenamedEnum")]
     pub enum Enum {
         #[uniffi(name = "RenamedVariant")]
@@ -41,10 +43,17 @@ mod submodule {
         Simple,
     }
 
-    #[derive(uniffi::Object)]
+    #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, uniffi::Object)]
+    #[uniffi::export(Debug, Display, Eq, Ord, Hash, name = "RenamedObject")]
     #[uniffi(name = "RenamedObject")]
     pub struct Object {
         value: i32,
+    }
+
+    impl std::fmt::Display for Object {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "Object({})", self.value)
+        }
     }
 
     #[uniffi::export(name = "RenamedObject")]
