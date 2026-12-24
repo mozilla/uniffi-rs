@@ -128,6 +128,24 @@ mod test {
         run_tests(test_dir(), "tests/udl.kts");
     }
 
+    #[test]
+    fn test_shared_scaffolding() {
+        // Both packages return Duration. Only one cached method should lift (seconds, nanos).
+        let scaffolding = include_str!(concat!(
+            env!("OUT_DIR"),
+            "/uniffi_bindgen_kotlin_jni.uniffi.rs"
+        ));
+        assert_eq!(scaffolding.matches("(JI)Ljava/time/Duration;").count(), 1);
+
+        // The shared package must also compile when no user packages are available.
+        uniffi_bindgen_kotlin_jni::test_util::build_jar(
+            test_dir(),
+            "shared.jar",
+            "uniffi/Uniffi.kt",
+        );
+        run_tests(test_dir(), "tests/shared_scaffolding.kts");
+    }
+
     fn test_dir() -> &'static Utf8Path {
         static TEST_TEMPDIR: OnceLock<Utf8PathBuf> = OnceLock::new();
         TEST_TEMPDIR.get_or_init(|| {

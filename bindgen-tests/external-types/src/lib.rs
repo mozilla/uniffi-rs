@@ -89,3 +89,9 @@ impl From<uniffi::UnexpectedUniFFICallbackError> for RemoteError {
         Self::Unexpected { reason: e.reason }
     }
 }
+
+/// Exercise the same built-in return type in two different packages.
+#[uniffi::export]
+pub fn external_duration() -> std::time::Duration {
+    std::time::Duration::from_secs(42)
+}

@@ -20,6 +20,12 @@ mod uniffi_bindgen_kotlin_jni_scaffolding {
 
     static UNIFFI_SCAFFOLDING: uniffi_jni::ScaffoldingClass = uniffi_jni::ScaffoldingClass::new();
 
+    {%- for type_node in root.shared_lift_types() %}
+    {%- let lift_var = type_node.shared_lift_var() %}
+    {%- let scaffolding = "UNIFFI_SCAFFOLDING" %}
+    {% filter indent(4) %}{% include "lift_lower.rs" %}{% endfilter %}
+    {%- endfor %}
+
     {%- for package in root.packages %}
     static UNIFFI_SCAFFOLDING_{{ package.crate_name|upper }}: uniffi_jni::ScaffoldingClass = uniffi_jni::ScaffoldingClass::new();
 
@@ -38,7 +44,11 @@ mod uniffi_bindgen_kotlin_jni_scaffolding {
     {%- endfor %}
     {%- include "async.rs" %}
     {%- include "type_definitions.rs" %}
-    {%- filter indent(4) %}{% include "lift_lower.rs" %}{% endfilter %}
+    {%- for type_node in package.local_lift_types() %}
+    {%- let lift_var = package.lift_kt_from_rust_var(type_node) %}
+    {%- let scaffolding = "UNIFFI_SCAFFOLDING_{}"|format(package.crate_name|upper) %}
+    {% filter indent(4) %}{% include "lift_lower.rs" %}{% endfilter %}
+    {%- endfor %}
     {%- endfor %}
 
     {%- for type_def in root.unique_type_definitions() %}
