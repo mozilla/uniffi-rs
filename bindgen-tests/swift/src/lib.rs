@@ -21,134 +21,179 @@ mod test {
 
     #[test]
     fn test_simple_fns() {
-        run_tests(test_dir(), "tests/simple_fns.swift");
+        run_tests("tests/simple_fns.swift");
     }
 
     #[test]
     fn test_primitive_types() {
-        run_tests(test_dir(), "tests/primitive_types.swift");
+        run_tests("tests/primitive_types.swift");
     }
 
     #[test]
     fn test_records() {
-        run_tests(test_dir(), "tests/records.swift");
+        run_tests("tests/records.swift");
     }
 
     #[test]
     fn test_collections() {
-        run_tests(test_dir(), "tests/collections.swift");
+        run_tests("tests/collections.swift");
     }
 
     #[test]
     fn test_options() {
-        run_tests(test_dir(), "tests/options.swift");
+        run_tests("tests/options.swift");
     }
 
     #[test]
     fn test_enums() {
-        run_tests(test_dir(), "tests/enums.swift");
+        run_tests("tests/enums.swift");
     }
 
     #[test]
     fn test_interfaces() {
-        run_tests(test_dir(), "tests/interfaces.swift");
+        run_tests("tests/interfaces.swift");
     }
 
     #[test]
     fn test_errors() {
-        run_tests(test_dir(), "tests/errors.swift");
+        run_tests("tests/errors.swift");
     }
 
     #[test]
     fn test_callback_interfaces() {
-        run_tests(test_dir(), "tests/callback_interfaces.swift");
+        run_tests("tests/callback_interfaces.swift");
     }
 
     #[test]
     fn test_futures() {
-        run_tests(test_dir(), "tests/futures.swift");
+        run_tests("tests/futures.swift");
     }
 
     #[test]
     fn test_trait_interfaces() {
-        run_tests(test_dir(), "tests/trait_interfaces.swift");
+        run_tests("tests/trait_interfaces.swift");
     }
 
     #[test]
     fn test_defaults() {
-        run_tests(test_dir(), "tests/defaults.swift");
+        run_tests("tests/defaults.swift");
     }
 
     #[test]
     fn test_methods() {
-        run_tests(test_dir(), "tests/methods.swift");
+        run_tests("tests/methods.swift");
     }
 
     #[test]
     fn test_references() {
-        run_tests(test_dir(), "tests/references.swift");
+        run_tests("tests/references.swift");
     }
 
     #[test]
     fn test_custom_types() {
-        run_tests(test_dir(), "tests/custom_types.swift");
+        run_tests("tests/custom_types.swift");
     }
 
     #[test]
     fn test_external_types() {
-        run_tests(test_dir(), "tests/external_types.swift");
+        run_tests("tests/external_types.swift");
     }
 
     #[test]
     fn test_renames() {
-        run_tests(test_dir(), "tests/renames.swift");
+        run_tests("tests/renames.swift");
     }
 
     #[test]
     fn test_bytes() {
-        run_tests(test_dir(), "tests/bytes.swift");
+        run_tests("tests/bytes.swift");
     }
 
     #[test]
     fn test_recursive_types() {
-        run_tests(test_dir(), "tests/recursive_types.swift");
+        run_tests("tests/recursive_types.swift");
     }
 
     #[test]
     fn test_time() {
-        run_tests(test_dir(), "tests/time.swift");
+        run_tests("tests/time.swift");
     }
 
     #[test]
     fn test_rust_traits() {
-        run_tests(test_dir(), "tests/rust_traits.swift");
+        run_tests("tests/rust_traits.swift");
     }
 
     #[test]
     fn test_large_args() {
-        run_tests(test_dir(), "tests/large_args.swift");
+        run_tests("tests/large_args.swift");
     }
 
     #[test]
     fn test_udl() {
-        run_tests(test_dir(), "tests/udl.swift");
+        run_tests("tests/udl.swift");
     }
 
-    fn test_dir() -> &'static Utf8Path {
-        static TEST_TEMPDIR: OnceLock<Utf8PathBuf> = OnceLock::new();
-        TEST_TEMPDIR.get_or_init(|| {
-            let temp_dir = test_util::setup_test_dir("swift");
+    // How the generated sources are compiled.  Every test runs once with each.
+    #[derive(Clone, Copy, Debug)]
+    enum Modules {
+        // All crates in one Swift module, the default.
+        Single,
+        // One Swift module per crate, with `separate_modules_per_crate`.
+        PerCrate,
+    }
+
+    // The generated Swift modules, each after the modules it imports.
+    const SWIFT_MODULES: [&str; 3] = [
+        "ext_types_renamed",
+        "uniffi_bindgen_tests_mid_types",
+        "uniffi_bindgen_tests",
+    ];
+
+    impl Modules {
+        fn test_dir(self) -> &'static Utf8Path {
+            static SINGLE: OnceLock<Utf8PathBuf> = OnceLock::new();
+            static PER_CRATE: OnceLock<Utf8PathBuf> = OnceLock::new();
+            match self {
+                Self::Single => SINGLE.get_or_init(|| self.setup("swift", None)),
+                Self::PerCrate => PER_CRATE.get_or_init(|| {
+                    self.setup(
+                        "swift-separate-modules",
+                        Some("separate-modules.toml".into()),
+                    )
+                }),
+            }
+        }
+
+        fn setup(self, dir_name: &str, config: Option<Utf8PathBuf>) -> Utf8PathBuf {
+            let temp_dir = test_util::setup_test_dir(dir_name);
             test_util::build_library(
                 &temp_dir,
                 "uniffi-bindgen-tests-swift",
                 test_util::LibraryOptions::default(),
             );
-            test_util::generate_sources(&temp_dir, TargetLanguage::Swift);
+            test_util::generate_sources_with_config(&temp_dir, TargetLanguage::Swift, config);
             test_util::copy_test_sources(&temp_dir, "tests/*.swift");
             combine_module_maps(&temp_dir);
-            compile_sources(&temp_dir);
+            match self {
+                Self::Single => {
+                    compile_module(&temp_dir, "uniffi_bindgen_tests", &SWIFT_MODULES, &[])
+                }
+                Self::PerCrate => {
+                    for (i, module) in SWIFT_MODULES.iter().enumerate() {
+                        compile_module(&temp_dir, module, &[module], &SWIFT_MODULES[..i]);
+                    }
+                }
+            }
             temp_dir
-        })
+        }
+
+        fn libraries(self) -> &'static [&'static str] {
+            match self {
+                Self::Single => &["uniffi_bindgen_tests"],
+                Self::PerCrate => &SWIFT_MODULES,
+            }
+        }
     }
 
     // We need something better than this env var, but it's a reasonable start.
@@ -174,28 +219,30 @@ mod test {
         }
     }
 
-    fn compile_sources(tempdir: &Utf8Path) {
+    // Compile `sources` into the Swift module `module`, which can import `dependencies`.
+    fn compile_module(tempdir: &Utf8Path, module: &str, sources: &[&str], dependencies: &[&str]) {
         let mut command = Command::new("swiftc");
         command
             .current_dir(tempdir)
             .arg("-module-name")
-            .arg("uniffi_bindgen_tests")
+            .arg(module)
             .arg("-emit-module")
             .arg("-parse-as-library")
             // TODO(2279): Fix concurrency issues and uncomment this
             //.arg("-strict-concurrency=complete")
             .arg("-o")
-            .arg(format!("{DLL_PREFIX}test_library{DLL_SUFFIX}"))
+            .arg(format!("{DLL_PREFIX}{module}{DLL_SUFFIX}"))
             .arg("-emit-library")
             .arg("-swift-version")
             .arg(swift_version())
             .arg("-Xcc")
             .arg(format!("-fmodule-map-file={tempdir}/combined.modulemap"))
+            .arg("-I")
+            .arg(tempdir)
             .arg("-L")
             .arg(tempdir)
-            .arg("uniffi_bindgen_tests.swift")
-            .arg("ext_types_renamed.swift")
-            .arg("uniffi_bindgen_tests_mid_types.swift");
+            .args(dependencies.iter().map(|d| format!("-l{d}")))
+            .args(sources.iter().map(|s| format!("{s}.swift")));
         let status = command
             .spawn()
             .expect("Failed to spawn `swiftc` when compiling bindings")
@@ -209,7 +256,15 @@ mod test {
         };
     }
 
-    fn run_tests(tempdir: &Utf8Path, script_filename: &str) {
+    fn run_tests(script_filename: &str) {
+        for modules in [Modules::Single, Modules::PerCrate] {
+            println!("{script_filename} ({modules:?})");
+            run_script(modules, script_filename);
+        }
+    }
+
+    fn run_script(modules: Modules, script_filename: &str) {
+        let tempdir = modules.test_dir();
         // Run the test script against compiled bindings
         let mut command = Command::new("swift");
         let output = command
@@ -219,7 +274,7 @@ mod test {
             .arg(tempdir)
             .arg("-L")
             .arg(tempdir)
-            .arg("-ltest_library")
+            .args(modules.libraries().iter().map(|l| format!("-l{l}")))
             .arg("-luniffi_bindgen_tests_swift")
             .arg("-swift-version")
             .arg(swift_version())

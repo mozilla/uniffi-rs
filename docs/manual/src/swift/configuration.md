@@ -25,6 +25,8 @@ more likely to change than other configurations.
 | `generate_codable_types`             | `[]`                     | A list of record and enum names to make `Codable` without enabling `generate_codable_conformance`. Records and enums they reference must be listed too, and they can't reference objects; otherwise generation fails. Enums used as errors are supported.|
 | `omit_checksums`                     | `false`                  | Whether to omit checking the library checksums as the library is initialized. Changing this will shoot yourself in the foot if you mixup your build pipeline in any way, but might speed up initialization. |
 | `link_frameworks`                    | `[]`                     | The extra frameworks to link this binary against, such as `CoreBluetooth` or `CoreAudio`. Usually only used for interacting with native platform libraries.                                                 |
+| `separate_modules_per_crate`         | `false`                  | Whether to `import` the Swift module of each external type's crate, so that each crate's `.swift` file can be compiled into its own module. See [external types](../types/remote_ext_types.md#swift). |
+| `external_modules`                   |                          | A map from crate names to the Swift modules `separate_modules_per_crate` imports for them. Filled in from each crate's `module_name` in library mode. |
 
 [^1]: `namespace` is the top-level namespace from your UDL file.
 
