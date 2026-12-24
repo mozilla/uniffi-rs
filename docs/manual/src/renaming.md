@@ -67,6 +67,9 @@ exclude = [
 ]
 ```
 
+On Kotlin, Swift and Ruby, methods of callback interfaces and [foreign traits](./foreign_traits.md)
+can't be excluded, since Rust needs the foreign implementation to have all of them.
+
 ### Notes
 
 - Each crate defines its own rename configuration, you cannot rename types from external crates

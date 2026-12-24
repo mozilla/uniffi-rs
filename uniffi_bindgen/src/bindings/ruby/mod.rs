@@ -89,7 +89,7 @@ fn parse_config(
 fn apply_renames(components: &mut Vec<Component<Config>>) -> Result<()> {
     // Remove excluded items, this happens before renaming
     for c in components.iter_mut() {
-        apply_exclusions(&mut c.ci, &c.config.exclude);
+        apply_exclusions(&mut c.ci, &c.config.exclude)?;
     }
 
     let mut module_renames = HashMap::new();
