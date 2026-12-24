@@ -45,6 +45,9 @@
 - Swift: the generated `RustBuffer` initializer now takes `uniffiBytes:` instead of `bytes:`, so it
   no longer clashes with the `Data.bytes` property added in Swift 6.2
   ([#2803](https://github.com/mozilla/uniffi-rs/issues/2803)).
+- Kotlin and Swift: the converter for a type used only inside `Box<T>`, such as the `u32` in
+  `Box<Vec<u32>>`, is now generated. Previously the bindings referred to a missing definition
+  ([#3143](https://github.com/mozilla/uniffi-rs/issues/3143)).
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 
