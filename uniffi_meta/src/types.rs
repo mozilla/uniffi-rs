@@ -157,7 +157,8 @@ impl Type {
         match self {
             Type::Optional { inner_type }
             | Type::Sequence { inner_type }
-            | Type::Set { inner_type } => inner_type.iter_types(),
+            | Type::Set { inner_type }
+            | Type::Box { inner_type } => inner_type.iter_types(),
             Type::Map {
                 key_type,
                 value_type,
@@ -368,5 +369,15 @@ mod tests {
                 })
             }
         );
+    }
+
+    #[test]
+    fn test_iter_types_looks_inside_box() {
+        let ty = Type::Box {
+            inner_type: Box::new(Type::Sequence {
+                inner_type: Box::new(Type::UInt32),
+            }),
+        };
+        assert!(ty.iter_types().any(|t| *t == Type::UInt32));
     }
 }
