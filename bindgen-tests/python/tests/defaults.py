@@ -14,6 +14,10 @@ class TestDefaults(unittest.TestCase):
     def test_arguments(self):
         self.assertEqual(func_with_default(), "DEFAULT")
         self.assertEqual(func_with_default("NON-DEFAULT"), "NON-DEFAULT")
+        self.assertEqual(
+            func_with_escaped_default(),
+            "C:\\temp\\new \"hi\" $arg ${arg} #{arg} #$0 \\(arg)\r\n\t\x00\x1bé",
+        )
 
         i = InterfaceWithDefaults()
         self.assertEqual(i.method_with_default(), "DEFAULT")

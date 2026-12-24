@@ -714,8 +714,7 @@ mod filters {
                     "false".into()
                 }
             }
-            // use the double-quote form to match with the other languages, and quote escapes.
-            Literal::String(s) => format!("\"{s}\""),
+            Literal::String(s) => string_literal(s),
             Literal::None => "nil".into(),
             Literal::Some { inner } => {
                 let inner_ty = match ty {
@@ -771,6 +770,23 @@ mod filters {
             },
             Literal::Float(string, _type_) => string.clone(),
         })
+    }
+
+    /// Render a string as a double-quoted Ruby literal.
+    ///
+    /// `#` would start an interpolation, like `#{x}` or `#$x`. Control characters become `\n` or
+    /// `\u{1b}`, which Ruby writes like Rust.
+    fn string_literal(s: &str) -> String {
+        let mut literal = String::from("\"");
+        for c in s.chars() {
+            match c {
+                '"' | '\\' | '#' => literal.extend(['\\', c]),
+                c if c.is_control() => literal.push_str(&c.escape_default().to_string()),
+                c => literal.push(c),
+            }
+        }
+        literal.push('"');
+        literal
     }
 
     fn type_zero_value_rb(ty: &Type, wrapper: &RubyWrapper<'_>) -> Result<String, askama::Error> {
