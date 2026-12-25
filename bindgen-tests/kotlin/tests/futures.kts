@@ -139,3 +139,42 @@ runBlocking {
     assertThrowsFailure1 { invokeTestAsyncFallibleCallbackInterfaceGetString(cbi, true) }
     assertThrowsFailure1 { invokeTestAsyncFallibleCallbackInterfaceGetOptionalString(cbi, true) }
 }
+
+// This inherits from Throwable, since we want to support errors that don't subclass Exception
+// (https://github.com/mozilla/uniffi-rs/issues/3138)
+class UnexpectedFailure : Throwable("unexpected failure")
+
+class AsyncUnexpectedFailureCallbackImpl : TestAsyncCallbackInterface {
+    override suspend fun noop() { }
+
+    override suspend fun getValue(): UInt {
+        throw UnexpectedFailure()
+    }
+
+    override suspend fun setValue(value: UInt) { }
+
+    override suspend fun throwIfEqual(numbers: CallbackInterfaceNumbers): CallbackInterfaceNumbers {
+        throw UnexpectedFailure()
+    }
+}
+
+runBlocking {
+    val cbi = AsyncUnexpectedFailureCallbackImpl()
+
+    // Use a timeout so that this fails rather than hangs if Rust is never told about the error
+    withTimeout(10_000) {
+        try {
+            invokeTestAsyncCallbackInterfaceGetValue(cbi)
+            throw RuntimeException("Expected InternalException")
+        } catch (e: InternalException) {
+            assert(e.message!!.contains("unexpected failure"))
+        }
+
+        try {
+            invokeTestAsyncCallbackInterfaceThrowIfEqual(cbi, CallbackInterfaceNumbers(a=10u, b=11u))
+            throw RuntimeException("Expected TestException.Failure2")
+        } catch (e: TestException.Failure2) {
+            assert(e.data.contains("unexpected failure"))
+        }
+    }
+}

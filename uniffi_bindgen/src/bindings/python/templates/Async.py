@@ -68,6 +68,14 @@ async def _uniffi_rust_call_async(rust_future, ffi_poll, ffi_complete, ffi_free,
         ffi_free(rust_future)
 
 {%- if has_async_callback_method %}
+def _uniffi_handle_unexpected_error(e, handle_error):
+    print("UniFFI: Unhandled exception in trait interface call", file=sys.stderr)
+    traceback.print_exc(file=sys.stderr)
+    handle_error(
+        _UniffiRustCallStatus.CALL_UNEXPECTED_ERROR,
+        {{ builtin_types.string.ffi_converter_name }}.lower(repr(e)),
+    )
+
 def _uniffi_trait_interface_call_async(make_call, uniffi_out_dropped_callback, handle_success, handle_error):
     async def make_call_and_call_callback():
         # Note: it's important we call either `handle_success` or `handle_error` exactly once.  Each
@@ -80,13 +88,14 @@ def _uniffi_trait_interface_call_async(make_call, uniffi_out_dropped_callback, h
         # double-freeing it.
         try:
             call_result = await make_call()
-        except Exception as e:
-            print("UniFFI: Unhandled exception in trait interface call", file=sys.stderr)
-            traceback.print_exc(file=sys.stderr)
-            handle_error(
-                _UniffiRustCallStatus.CALL_UNEXPECTED_ERROR,
-                {{ builtin_types.string.ffi_converter_name }}.lower(repr(e)),
-            )
+        except (asyncio.CancelledError, GeneratorExit):
+            # The task is being torn down, usually because the Rust future was dropped.
+            raise
+        except BaseException as e:
+            # Rust needs to know about the error, or its future never completes.  Re-raise it after
+            # that, since asyncio stops the event loop for SystemExit and KeyboardInterrupt.
+            _uniffi_handle_unexpected_error(e, handle_error)
+            raise
         else:
             handle_success(call_result)
     eventloop = _uniffi_get_event_loop()
@@ -106,15 +115,19 @@ def _uniffi_trait_interface_call_async_with_error(make_call, uniffi_out_dropped_
                     _UniffiRustCallStatus.CALL_ERROR,
                     lower_error(e),
                 )
+            except (Exception, asyncio.CancelledError, GeneratorExit):
+                # `Exception` is handled below, the others are the same as in
+                # _uniffi_trait_interface_call_async.
+                raise
+            except BaseException as e:
+                # Handle this here rather than below.  KeyboardInterrupt can be raised at any point,
+                # including right after `handle_success` or `handle_error` completed the future.
+                _uniffi_handle_unexpected_error(e, handle_error)
+                raise
             else:
                 handle_success(call_result)
         except Exception as e:
-            print("UniFFI: Unhandled exception in trait interface call", file=sys.stderr)
-            traceback.print_exc(file=sys.stderr)
-            handle_error(
-                _UniffiRustCallStatus.CALL_UNEXPECTED_ERROR,
-                {{ builtin_types.string.ffi_converter_name }}.lower(repr(e)),
-            )
+            _uniffi_handle_unexpected_error(e, handle_error)
     eventloop = _uniffi_get_event_loop()
     task = asyncio.run_coroutine_threadsafe(make_call_and_call_callback(), eventloop)
     handle = _UNIFFI_FOREIGN_FUTURE_HANDLE_MAP.insert((eventloop, task))

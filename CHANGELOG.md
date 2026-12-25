@@ -45,6 +45,13 @@
 - Swift: the generated `RustBuffer` initializer now takes `uniffiBytes:` instead of `bytes:`, so it
   no longer clashes with the `Data.bytes` property added in Swift 6.2
   ([#2803](https://github.com/mozilla/uniffi-rs/issues/2803)).
+- Python: a callback that raises an exception outside of the `Exception` hierarchy, like `SystemExit`
+  or `KeyboardInterrupt`, now reports an unexpected error to Rust. Previously the call was treated as
+  successful, so Rust used a return value that was never written and could segfault.
+- Kotlin and Python: an async callback that throws exceptions outside of the `Exception` hierarchy,
+  like Kotlin's `NotImplementedError` or Python's `SystemExit` now completes the Rust future with an
+  unexpected error. Previously the future never completed
+  ([#3138](https://github.com/mozilla/uniffi-rs/issues/3138)).
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 
