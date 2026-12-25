@@ -45,6 +45,9 @@
 - Swift: the generated `RustBuffer` initializer now takes `uniffiBytes:` instead of `bytes:`, so it
   no longer clashes with the `Data.bytes` property added in Swift 6.2
   ([#2803](https://github.com/mozilla/uniffi-rs/issues/2803)).
+- Python: an error with a tuple-style variant that has a `Vec`, `Option` or `HashMap` field is now
+  raised. Previously a `TypeError` was raised instead
+  ([#3151](https://github.com/mozilla/uniffi-rs/issues/3151)).
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 
