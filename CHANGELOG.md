@@ -73,6 +73,9 @@
   character, `$` in Kotlin or `#{` in Ruby gave a wrong value or code that didn't compile. This also
   means that an escape sequence in a UDL default, like `"a\nb"`, is no longer interpreted by the
   foreign language ([#3148](https://github.com/mozilla/uniffi-rs/issues/3148)).
+- Python: Fixed `TypeError` when constructing an error value for an error with a tuple-style variant
+  that has a `Vec`, `Option` or `HashMap` field
+  ([#3151](https://github.com/mozilla/uniffi-rs/issues/3151)).
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 
