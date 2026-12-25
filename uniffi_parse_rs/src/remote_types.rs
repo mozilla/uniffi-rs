@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use syn::{spanned::Spanned, Path};
+use syn::{ext::IdentExt, spanned::Spanned, Path};
 
 use crate::{paths::LookupCache, Error, ErrorKind::*, Ir, Item, Namespace, RPath, Result};
 
@@ -25,6 +25,7 @@ pub fn resolve_remote_items(ir: &mut Ir) -> Result<()> {
     let mut cache = LookupCache::default();
     let mut remote_type_paths = HashMap::new();
     let mut unparsed_crates = BTreeSet::new();
+    let mut other_paths = vec![];
 
     let mut stack = Vec::from_iter(ir.crate_roots_and_paths().map(|(path, _)| path));
     while let Some(module_path) = stack.pop() {
@@ -39,9 +40,14 @@ pub fn resolve_remote_items(ir: &mut Ir) -> Result<()> {
                     match module_path.resolve(ir, &mut cache, path, Namespace::Type) {
                         Ok(remote_type) => match remote_type.item()? {
                             item if item.is_remote_type() => remote_type,
-                            // The path leads to the original item, a type alias or a UDL type.
-                            // That can be valid, but we don't know the remote type for those.
-                            Item::NonUniffi(_, _) | Item::Type(_) | Item::Udl(_) => continue,
+                            // The path leads to the original item or a type alias.
+                            // Check these once we know all remote types.
+                            Item::NonUniffi(_, _) | Item::Type(_) => {
+                                other_paths.push((module_path.clone(), path, remote_type));
+                                continue;
+                            }
+                            // A UDL type can be valid, but we don't know the remote type for those
+                            Item::Udl(_) => continue,
                             // Any other item isn't a remote type, for example a derived record
                             _ => {
                                 return Err(Error::new(
@@ -76,6 +82,36 @@ pub fn resolve_remote_items(ir: &mut Ir) -> Result<()> {
             remote_path.leading_colon = Some(Default::default());
             remote_type_paths.insert((module_path.crate_name()?, original_path), remote_path);
         }
+    }
+
+    // `use_remote_type!` needs the path to the remote type declaration.
+    // Other paths are only an error if we found a declaration in that crate.
+    // It could also be in a UDL file, which isn't loaded yet.
+    for (module_path, path, item) in other_paths {
+        let crate_name = path.segments[0].ident.unraw().to_string();
+        let original_path = match resolve_original_item(ir, &mut cache, &item) {
+            Ok(original) => original.path_string(),
+            Err(e) => match e.kind {
+                NotFound(path) => path,
+                _ => return Err(e),
+            },
+        };
+        let Some(remote_path) = remote_type_paths.get(&(crate_name, original_path)) else {
+            continue;
+        };
+        let remote_type = module_path.resolve(ir, &mut cache, remote_path, Namespace::Type)?;
+        let Some(ident) = remote_type.item()?.ident() else {
+            return Err(Error::internal(format!(
+                "resolve_remote_items: remote type without ident: {remote_type}"
+            )));
+        };
+        return Err(
+            Error::new(module_path.file_id(), path.span(), ExpectedRemoteType).context(
+                remote_type.file_id(),
+                ident.span(),
+                "the remote type is declared here",
+            ),
+        );
     }
 
     ir.remote_type_paths = remote_type_paths;

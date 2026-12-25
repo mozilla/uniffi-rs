@@ -296,4 +296,25 @@ mod tests {
         let expected = expect_test::expect_file!["./expect/invalid_use_remote_type.txt"];
         expected.assert_eq(&format!("{:#?}", ir.resolve_items().unwrap_err()));
     }
+
+    #[test]
+    fn test_use_remote_type_path() {
+        for name in [
+            "use_remote_type_path2",
+            "use_remote_type_path3",
+            "use_remote_type_path4",
+        ] {
+            let mut ir = Ir::new();
+            for crate_name in ["use_remote_type_path", name] {
+                ir.add_crate_root(
+                    crate_name,
+                    format!("src/test_src/{crate_name}.rs").as_str().into(),
+                    CompileEnv::new_for_test(),
+                )
+                .unwrap();
+            }
+            let expected = expect_test::expect_file![format!("./expect/{name}.txt")];
+            expected.assert_eq(&format!("{:#?}", ir.resolve_items().unwrap_err()));
+        }
+    }
 }
