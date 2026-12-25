@@ -58,7 +58,7 @@ It also happens for items that a macro generates or that are behind a feature th
 Remote types belong to the crate that declares them, like with the proc-macros.
 Other crates need their own declaration or `use_remote_type!` before they can use the original item.
 `use_remote_type!` needs the path to the remote type declaration.
-A path to the original item or to a type alias is skipped.
+A path to the original item or to a type alias is an error if the parser finds the declaration.
 
 If the crate that defines the original item implements `From<uniffi::UnexpectedUniFFICallbackError>` for it,
 then the remote types use that impl.

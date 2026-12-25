@@ -1,0 +1,11 @@
+error: Expected remote type
+   ┌─ src/test_src/use_remote_type_path4.rs:2:26
+   │
+ 2 │ uniffi::use_remote_type!(use_remote_type_path::UnparsedAlias);
+   │                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Expected remote type
+   │
+   ┌─ src/test_src/use_remote_type_path.rs:14:16
+   │
+14 │     pub struct UnparsedItem;
+   │                ------------ the remote type is declared here
+
