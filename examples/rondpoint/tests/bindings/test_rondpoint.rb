@@ -25,7 +25,7 @@ class TestRondpoint < Test::Unit::TestCase
     dico = Dictionnaire.new(
       un: Enumeration::DEUX,
       deux: true,
-      petit_nombre: 0,
+      petit_nombre: 200,
       gros_nombre: 123_456_789
     )
 

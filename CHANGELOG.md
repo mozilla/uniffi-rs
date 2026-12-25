@@ -45,6 +45,10 @@
 - Swift: the generated `RustBuffer` initializer now takes `uniffiBytes:` instead of `bytes:`, so it
   no longer clashes with the `Data.bytes` property added in Swift 6.2
   ([#2803](https://github.com/mozilla/uniffi-rs/issues/2803)).
+- Ruby: passing `false` for an `Option<bool>` argument no longer arrives in Rust as `None`
+  ([#3147](https://github.com/mozilla/uniffi-rs/issues/3147)).
+- Ruby: `u8` values above 127 in records, options and lists are no longer negative
+  ([#3146](https://github.com/mozilla/uniffi-rs/issues/3146)).
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 
