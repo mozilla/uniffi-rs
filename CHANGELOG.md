@@ -42,6 +42,9 @@
   looked up the vtable init function under the new name, which the library doesn't export, and
   renames of the callback interface's methods were ignored once the interface itself was renamed
   ([#2381](https://github.com/mozilla/uniffi-rs/issues/2381)).
+- Swift: the generated `RustBuffer` initializer now takes `uniffiBytes:` instead of `bytes:`, so it
+  no longer clashes with the `Data.bytes` property added in Swift 6.2
+  ([#2803](https://github.com/mozilla/uniffi-rs/issues/2803)).
 - Python: a callback that raises an exception outside of the `Exception` hierarchy, like `SystemExit`
   or `KeyboardInterrupt`, now reports an unexpected error to Rust. Previously the call was treated as
   successful, so Rust used a return value that was never written and could segfault.

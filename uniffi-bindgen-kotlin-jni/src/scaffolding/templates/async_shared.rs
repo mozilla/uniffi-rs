@@ -44,7 +44,7 @@ impl uniffi::RustFutureCallback for UniffiRustFutureContinutation {
         // Note: we ignore the `poll` value.  These bindings don't use it, instead they check the
         // return value of the poll function to know when the future is ready.
         static UNIFFI_CONTINUATION_RESUME: uniffi_jni::CachedStaticMethod = uniffi_jni::CachedStaticMethod::new(
-            c"uniffi/UniffiKt",
+            &UNIFFI_SCAFFOLDING,
             c"uniffiContinuationResume",
             c"(Lkotlin/coroutines/Continuation;)V",
         );

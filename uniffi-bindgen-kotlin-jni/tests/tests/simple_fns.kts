@@ -10,3 +10,16 @@ try {
     assert(e.toString().contains("test panic"))
     // Expected
 }
+
+for (initialize in listOf(
+    { uniffi.initialize() },
+    { uniffi.uniffi_bindgen_tests.uniffi.initialize() },
+)) {
+    try {
+        initialize()
+        error("Expected duplicate initialization to fail")
+    } catch (e: uniffi.InternalException) {
+        check(e.message?.contains("already initialized") == true)
+    }
+}
+testFunc()

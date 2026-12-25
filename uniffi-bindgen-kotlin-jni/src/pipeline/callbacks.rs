@@ -99,10 +99,6 @@ impl CallbackInterface {
         names::escape_rust(&self.orig_name)
     }
 
-    pub fn package_jni_path(&self) -> String {
-        self.package_name.replace(".", "/")
-    }
-
     pub fn has_async_method(&self) -> bool {
         self.methods.iter().any(|m| m.callable.is_async)
     }
