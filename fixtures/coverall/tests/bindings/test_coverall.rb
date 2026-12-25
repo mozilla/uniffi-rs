@@ -9,6 +9,12 @@ require 'coverall'
 
 class TestCoverall < Test::Unit::TestCase
 
+  def test_optional_bool_argument
+    [true, false, nil].each do |value|
+      assert_equal(value, Coverall.echo_optional_bool(value))
+    end
+  end
+
   def test_some_dict
     d = Coverall.create_some_dict
     assert_equal(d.text, 'text')

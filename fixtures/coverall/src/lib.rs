@@ -134,6 +134,11 @@ pub enum RootError {
     Other { error: OtherError },
 }
 
+#[uniffi::export]
+fn echo_optional_bool(value: Option<bool>) -> Option<bool> {
+    value
+}
+
 // For Kotlin, we throw a variant which itself is a plain enum.
 #[uniffi::export]
 fn throw_root_error() -> Result<(), RootError> {

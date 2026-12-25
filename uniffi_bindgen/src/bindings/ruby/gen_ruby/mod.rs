@@ -866,7 +866,10 @@ mod filters {
             Type::String => format!("::{ns}::uniffi_utf8({nm})"),
             Type::Bytes => format!("::{ns}::uniffi_bytes({nm})"),
             Type::Optional { inner_type: t } => {
-                format!("({nm} ? {} : nil)", coerce_rb_inner(nm, ns, t, wrapper)?)
+                format!(
+                    "({nm}.nil? ? nil : {})",
+                    coerce_rb_inner(nm, ns, t, wrapper)?
+                )
             }
             Type::Sequence { inner_type: t } => {
                 let coerce_code = coerce_rb_inner("v", ns, t, wrapper)?;
