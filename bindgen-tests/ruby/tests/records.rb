@@ -23,7 +23,7 @@ class TestRecords < Test::Unit::TestCase
 
   def test_complex_rec
     rec = ComplexRec.new(
-      field_u8: 1,
+      field_u8: 200,
       field_i8: -1,
       field_u16: 1000,
       field_i16: -1000,
@@ -39,7 +39,7 @@ class TestRecords < Test::Unit::TestCase
 
     result = UniffiBindgenTests.roundtrip_complex_rec rec
 
-    assert_equal 1, result.field_u8
+    assert_equal 200, result.field_u8
     assert_equal(-1, result.field_i8)
     assert_equal 1000, result.field_u16
     assert_equal(-1000, result.field_i16)

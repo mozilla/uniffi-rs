@@ -108,6 +108,10 @@
 - Python: exporting a function named after a Python builtin, such as `len`, `print` or `bytes`, no longer
   breaks the generated code, which called the exported function instead of the builtin
   ([#3159](https://github.com/mozilla/uniffi-rs/issues/3159)).
+- Ruby: passing `false` for an `Option<bool>` argument no longer arrives in Rust as `None`
+  ([#3147](https://github.com/mozilla/uniffi-rs/issues/3147)).
+- Ruby: `u8` values above 127 in records, options and lists are no longer negative
+  ([#3146](https://github.com/mozilla/uniffi-rs/issues/3146)).
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 

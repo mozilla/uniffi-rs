@@ -22,7 +22,7 @@ module RustBufferStreamMixin
   {% when Type::UInt8 -%}
 
   def self.read_{{ self::canonical_name(typ) }}(stream)
-    stream.unpack_from 1, 'c'
+    stream.unpack_from 1, 'C'
   end
 
   {% when Type::Int16 -%}
