@@ -140,8 +140,6 @@ runBlocking {
     assertThrowsFailure1 { invokeTestAsyncFallibleCallbackInterfaceGetOptionalString(cbi, true) }
 }
 
-// Unexpected error that we'll throw.
-//
 // This inherits from Throwable, since we want to support errors that don't subclass Exception
 // (https://github.com/mozilla/uniffi-rs/issues/3138)
 class UnexpectedFailure : Throwable("unexpected failure")

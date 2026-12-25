@@ -88,14 +88,12 @@ def _uniffi_trait_interface_call_async(make_call, uniffi_out_dropped_callback, h
         # double-freeing it.
         try:
             call_result = await make_call()
-        except Exception as e:
-            _uniffi_handle_unexpected_error(e, handle_error)
         except (asyncio.CancelledError, GeneratorExit):
             # The task is being torn down, usually because the Rust future was dropped.
             raise
         except BaseException as e:
-            # Rust needs to know about this one too, or its future never completes.  Re-raise it
-            # after that, since asyncio stops the event loop for SystemExit and KeyboardInterrupt.
+            # Rust needs to know about the error, or its future never completes.  Re-raise it after
+            # that, since asyncio stops the event loop for SystemExit and KeyboardInterrupt.
             _uniffi_handle_unexpected_error(e, handle_error)
             raise
         else:
