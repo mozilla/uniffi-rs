@@ -1,4 +1,7 @@
-namespace trait_methods {};
+namespace trait_methods {
+    [Throws=UdlError]
+    void throw_udl_error();
+};
 
 [Traits=(Display, Debug, Eq, Hash, Ord)]
 interface TraitMethods {
@@ -9,6 +12,11 @@ interface TraitMethods {
 interface UdlEnum {
     S(string s);
     I(i8 i);
+};
+
+[Error, Traits=(Debug, Display)]
+interface UdlError {
+    Oops(string reason);
 };
 
 [Traits=(Debug, Eq, Hash, Ord)]

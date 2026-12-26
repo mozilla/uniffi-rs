@@ -146,6 +146,12 @@ class TestTraitEnum(unittest.TestCase):
         self.assertLess(s1, i1)
         self.assertLessEqual(s1, i1)
 
+class TestUdlError(unittest.TestCase):
+    def test_throw(self):
+        with self.assertRaises(UdlError.Oops) as cm:
+            throw_udl_error()
+        self.assertEqual(cm.exception.reason, "no")
+
 class TestUdlEnum(unittest.TestCase):
     def test_repr(self):
         m = UdlEnum.S("yo")
