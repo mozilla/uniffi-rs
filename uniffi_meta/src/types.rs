@@ -204,10 +204,15 @@ impl Type {
         }
     }
 
-    pub fn rename_recursive(&mut self, name_transformer: &impl Fn(&str) -> String) {
+    /// Renames this type and the types nested in it.
+    ///
+    /// `name_transformer` is called with the module path and the name of each
+    /// named type, so that a nested type from another crate is renamed by the
+    /// rules of the crate that defines it.
+    pub fn rename_recursive(&mut self, name_transformer: &impl Fn(&str, &str) -> String) {
         // Rename the current type if it has a name
-        if let Some(name) = self.name() {
-            self.rename(name_transformer(name));
+        if let (Some(module_path), Some(name)) = (self.module_path(), self.name()) {
+            self.rename(name_transformer(module_path, name));
         }
 
         // Recursively rename nested types
@@ -332,7 +337,7 @@ mod tests {
                 name: "Leaf".to_string(),
             }),
         };
-        ty.rename_recursive(&|name| name.to_uppercase());
+        ty.rename_recursive(&|_, name| name.to_uppercase());
         assert_eq!(
             ty,
             Type::Box {
@@ -356,7 +361,7 @@ mod tests {
                 }),
             }),
         };
-        ty.rename_recursive(&|name| name.to_uppercase());
+        ty.rename_recursive(&|_, name| name.to_uppercase());
         assert_eq!(
             ty,
             Type::Optional {
