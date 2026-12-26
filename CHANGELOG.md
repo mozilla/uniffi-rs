@@ -20,6 +20,10 @@
   `_1`, etc. ([#2842](https://github.com/mozilla/uniffi-rs/issues/2842)).
 
 ### What's Fixed
+- `uniffi::ffi::ffibuffer::alloc` now returns an error for capacities just below `isize::MAX`
+  that overflow once rounded up to the 8-byte alignment. Previously it passed them to
+  `Layout::from_size_align_unchecked`, which is undefined behavior
+  ([#3173](https://github.com/mozilla/uniffi-rs/issues/3173)).
 - Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
   BSD archives over 4 GiB (`__.SYMDEF_64`), or that have no index at all, by checking every object
   member. Previously it reported that no UniFFI metadata was found.
