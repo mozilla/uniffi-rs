@@ -20,6 +20,10 @@
   `_1`, etc. ([#2842](https://github.com/mozilla/uniffi-rs/issues/2842)).
 
 ### What's Fixed
+- A type renamed in another crate's `uniffi.toml` is now also renamed where it's nested in an
+  `Option`, `Vec`, `HashMap` or other container. Previously only direct uses were renamed, and the
+  nested ones kept referring to the old, nonexistent name
+  ([#3154](https://github.com/mozilla/uniffi-rs/issues/3154)).
 - Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
   BSD archives over 4 GiB (`__.SYMDEF_64`), or that have no index at all, by checking every object
   member. Previously it reported that no UniFFI metadata was found.

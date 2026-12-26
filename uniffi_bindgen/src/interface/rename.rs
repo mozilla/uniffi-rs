@@ -88,15 +88,11 @@ impl VisitMut for TomlRenamer<'_> {
     }
 
     fn visit_type(&self, type_: &mut Type) {
-        let module_path = type_.module_path().unwrap_or(&self.this_module_path);
-        let crate_name = crate_name(module_path);
-        let self_renames = self.renames.get(crate_name);
-        type_.rename_recursive(&|name| {
-            self_renames
-                .and_then(|renames| renames.get(name))
-                .and_then(|value| value.as_str())
-                .unwrap_or(name)
-                .to_string()
+        // Each named type is renamed by the rules of the crate that defines it,
+        // including types nested in an `Option`, `Vec`, etc. from another crate.
+        type_.rename_recursive(&|module_path, name| {
+            self.new_name(module_path, name)
+                .unwrap_or_else(|| name.to_string())
         });
     }
 
@@ -297,6 +293,90 @@ mod tests {
 
         // Check that function argument was renamed
         assert_eq!(ci.function_definitions()[0].arguments()[0].name, "new_arg");
+    }
+
+    #[test]
+    fn test_rename_external_type_in_container() {
+        // A type from another crate is renamed by that crate's rules, even
+        // when it's nested in an `Option`, `Vec` or `HashMap`. Those wrappers
+        // have no module path, so the nested type used to be looked up in
+        // this crate's rename table instead.
+        let mut ci = ComponentInterface::new("app");
+        let item = || Type::Record {
+            module_path: "ext".to_string(),
+            name: "Item".to_string(),
+        };
+        let field = |name: &str, ty| FieldMetadata {
+            name: name.to_string(),
+            orig_name: None,
+            ty,
+            default: None,
+            docstring: None,
+        };
+        let holder_meta = RecordMetadata {
+            module_path: "app".to_string(),
+            name: "Holder".to_string(),
+            orig_name: None,
+            remote: false,
+            fields: vec![
+                field("direct", item()),
+                field(
+                    "optional",
+                    Type::Optional {
+                        inner_type: Box::new(item()),
+                    },
+                ),
+                field(
+                    "sequence",
+                    Type::Sequence {
+                        inner_type: Box::new(item()),
+                    },
+                ),
+                field(
+                    "map",
+                    Type::Map {
+                        key_type: Box::new(Type::String),
+                        value_type: Box::new(item()),
+                    },
+                ),
+            ],
+            docstring: None,
+        };
+        ci.add_record_definition(Record::try_from(holder_meta).unwrap())
+            .unwrap();
+
+        let mut renames_map = HashMap::new();
+        renames_map.insert(
+            "ext".to_string(),
+            toml::from_str::<toml::Table>(r#"Item = "Product""#).unwrap(),
+        );
+        rename(&mut ci, &renames_map);
+
+        let product = || Type::Record {
+            module_path: "ext".to_string(),
+            name: "Product".to_string(),
+        };
+        let fields = ci.record_definitions()[0].fields();
+        assert_eq!(fields[0].type_, product());
+        assert_eq!(
+            fields[1].type_,
+            Type::Optional {
+                inner_type: Box::new(product())
+            }
+        );
+        assert_eq!(
+            fields[2].type_,
+            Type::Sequence {
+                inner_type: Box::new(product())
+            }
+        );
+        assert_eq!(
+            fields[3].type_,
+            Type::Map {
+                key_type: Box::new(Type::String),
+                value_type: Box::new(product())
+            }
+        );
     }
 
     #[test]
