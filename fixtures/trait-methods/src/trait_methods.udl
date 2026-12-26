@@ -11,6 +11,12 @@ interface UdlEnum {
     I(i8 i);
 };
 
+[Enum, Traits=(Display)]
+interface UdlDisplayEnum {
+    S(string s);
+    I(i8 i);
+};
+
 [Traits=(Debug, Eq, Hash, Ord)]
 dictionary UdlRecord {
     string s;

@@ -204,11 +204,17 @@ pub enum UdlEnum {
     I { i: i8 },
 }
 
-impl std::fmt::Display for UdlEnum {
+// Display only, without Debug.
+pub enum UdlDisplayEnum {
+    S { s: String },
+    I { i: i8 },
+}
+
+impl std::fmt::Display for UdlDisplayEnum {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::S { s } => write!(f, "UdlEnum::S {{ s: {s:?} }}"),
-            Self::I { i } => write!(f, "UdlEnum::I {{ i: {i} }}"),
+            Self::S { s } => write!(f, "UdlDisplayEnum::S({s:?})"),
+            Self::I { i } => write!(f, "UdlDisplayEnum::I({i})"),
         }
     }
 }
