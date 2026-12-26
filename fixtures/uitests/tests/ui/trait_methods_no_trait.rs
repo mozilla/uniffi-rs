@@ -24,3 +24,18 @@ pub struct UdlRecord {
     s: String,
     i: i8,
 }
+
+#[derive(Debug)]
+pub enum UdlError {
+    Oops { reason: String },
+}
+
+impl std::fmt::Display for UdlError {
+    fn fmt(&self, _f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        unreachable!();
+    }
+}
+
+fn throw_udl_error() -> Result<(), UdlError> {
+    unreachable!();
+}

@@ -20,6 +20,9 @@
   `_1`, etc. ([#2842](https://github.com/mozilla/uniffi-rs/issues/2842)).
 
 ### What's Fixed
+- `Traits` on a UDL `[Error]` now export the trait methods, like they do for `[Enum]`.
+  Previously nothing was exported, so the bindings referenced functions missing from the library
+  and failed at load time ([#3150](https://github.com/mozilla/uniffi-rs/issues/3150)).
 - Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
   BSD archives over 4 GiB (`__.SYMDEF_64`), or that have no index at all, by checking every object
   member. Previously it reported that no UniFFI metadata was found.
