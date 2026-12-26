@@ -34,17 +34,16 @@ pub fn alloc(capacity: usize) -> Result<*mut u8> {
         // zero-capacity allocations are UB, return a null pointer instead
         return Ok(ptr::null_mut());
     }
-    if capacity > isize::MAX as usize {
-        bail!("isize overfow when allocating a FFI buffer (attempted capacity: {capacity})");
-    }
     // Use alignment=8 when allocating buffers, that's enough to ensure all items are aligned.
     //
-    // Safety:
-    //
-    // * capacity is non-zero
-    // * capacity does not overflow `isize`.
-    // * alignment is a non-zero multiple of 8
-    let ptr = unsafe { alloc::alloc(alloc::Layout::from_size_align_unchecked(capacity, 8)) };
+    // `from_size_align` checks that the size, rounded up to the alignment, doesn't overflow
+    // `isize`. Checking `capacity` alone isn't enough: values just below `isize::MAX` overflow
+    // once they're rounded up.
+    let Ok(layout) = alloc::Layout::from_size_align(capacity, 8) else {
+        bail!("isize overflow when allocating a FFI buffer (attempted capacity: {capacity})");
+    };
+    // Safety: capacity is non-zero
+    let ptr = unsafe { alloc::alloc(layout) };
     trace!("ffibuffer::alloc {ptr:?} (capacity: {capacity})");
     Ok(ptr)
 }
@@ -64,7 +63,8 @@ pub unsafe fn free(ptr: *mut u8, capacity: usize) {
     trace!("ffibuffer::free {ptr:?}");
     // Safety:
     //
-    // * Layout::from_size_align_unchecked is safe for the same reasons as in the constructor.
+    // * Layout::from_size_align_unchecked is safe because [alloc] succeeded with the same
+    //   capacity, so `Layout::from_size_align(capacity, 8)` returned `Ok`.
     // * The data and layout values are the same as the ones passed in to [alloc]
     unsafe {
         alloc::dealloc(ptr, alloc::Layout::from_size_align_unchecked(capacity, 8));
@@ -301,5 +301,28 @@ pub unsafe fn write_buffer(ptr: *mut u8, data: *mut u8, size: usize) -> Result<(
         ptr.write(data);
         ptr.add(1).write(size);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn alloc_rejects_capacities_that_overflow_when_aligned() {
+        // These are all <= isize::MAX, but round up past it with alignment=8.
+        for capacity in (isize::MAX as usize - 6)..=(isize::MAX as usize) {
+            assert!(alloc(capacity).is_err(), "capacity {capacity}");
+        }
+        assert!(alloc(isize::MAX as usize + 1).is_err());
+        assert!(alloc(usize::MAX).is_err());
+    }
+
+    #[test]
+    fn alloc_and_free() {
+        let ptr = alloc(24).unwrap();
+        assert!(!ptr.is_null());
+        unsafe { free(ptr, 24) };
+        assert!(alloc(0).unwrap().is_null());
     }
 }
