@@ -24,6 +24,18 @@ pub enum AnimalUInt {
     Cat = 4,
 }
 
+#[repr(u8)]
+#[derive(uniffi::Enum)]
+pub enum AnimalWithData {
+    Dog { age: u32 },
+    Cat,
+}
+
+#[uniffi::export]
+fn roundtrip_animal(animal: AnimalWithData) -> AnimalWithData {
+    animal
+}
+
 #[repr(u64)]
 #[derive(uniffi::Enum)]
 pub enum AnimalLargeUInt {

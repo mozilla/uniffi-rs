@@ -8,6 +8,10 @@ import enum_types
 assert(AnimalUInt.dog.rawValue == 3)
 assert(AnimalUInt.cat.rawValue == 4)
 
+// A Rust integer repr cannot be a Swift raw type when a case carries data.
+assert(roundtripAnimal(animal: .dog(age: 5)) == .dog(age: 5))
+assert(roundtripAnimal(animal: .cat) == .cat)
+
 assert(AnimalLargeUInt.dog.rawValue == 4294967298)
 assert(AnimalLargeUInt.cat.rawValue == 4294967299)
 
