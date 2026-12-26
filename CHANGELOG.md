@@ -20,6 +20,10 @@
   `_1`, etc. ([#2842](https://github.com/mozilla/uniffi-rs/issues/2842)).
 
 ### What's Fixed
+- Generating from source (`src:`) now enables the features that enabled features turn on, like
+  `net = ["http"]` with `default = ["net"]`, including `dep/feature` entries. `src:my_app` also
+  finds the features of package `my-app`. Previously items behind those features were silently
+  left out of the bindings ([#3157](https://github.com/mozilla/uniffi-rs/issues/3157)).
 - Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
   BSD archives over 4 GiB (`__.SYMDEF_64`), or that have no index at all, by checking every object
   member. Previously it reported that no UniFFI metadata was found.
