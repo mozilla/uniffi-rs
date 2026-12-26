@@ -6,7 +6,7 @@
 {%- if uniffi_trait_methods.debug_fmt.is_some() %}
 #[::uniffi::export_for_udl_derive(Debug)]
 {%- endif %}
-{%- if uniffi_trait_methods.debug_fmt.is_some() %}
+{%- if uniffi_trait_methods.display_fmt.is_some() %}
 #[::uniffi::export_for_udl_derive(Display)]
 {%- endif %}
 {%- if uniffi_trait_methods.hash_hash.is_some() %}

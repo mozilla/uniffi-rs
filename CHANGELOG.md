@@ -20,6 +20,10 @@
   `_1`, etc. ([#2842](https://github.com/mozilla/uniffi-rs/issues/2842)).
 
 ### What's Fixed
+- UDL enums with `Traits=(Display)` now export their `Display` method. Previously the export
+  was keyed on `Debug`, so a `Display`-only enum failed at runtime with an undefined symbol and a
+  `Debug`-only enum didn't compile unless it also implemented `Display`
+  ([#3149](https://github.com/mozilla/uniffi-rs/issues/3149)).
 - Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
   BSD archives over 4 GiB (`__.SYMDEF_64`), or that have no index at all, by checking every object
   member. Previously it reported that no UniFFI metadata was found.
