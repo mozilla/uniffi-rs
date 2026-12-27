@@ -187,6 +187,26 @@ class TestFutures(unittest.TestCase):
         # check that all foreign future handles were released
         self.assertEqual(len(futures._UNIFFI_FOREIGN_FUTURE_HANDLE_MAP), 0)
 
+    def test_foreign_future_dropped_on_other_thread(self):
+        class PyAsyncParser(AsyncParser):
+            def __init__(self):
+                self.cancelled = asyncio.Event()
+
+            async def delay(self, delay_ms):
+                try:
+                    await asyncio.sleep(delay_ms / 1000.0)
+                except asyncio.CancelledError:
+                    self.cancelled.set()
+                    raise
+
+        async def test():
+            trait_obj = PyAsyncParser()
+            await drop_delay_on_other_thread(trait_obj, 60000)
+            # Nothing else wakes up the event loop before the timeout, so dropping the future has to.
+            await asyncio.wait_for(trait_obj.cancelled.wait(), timeout=5)
+
+        asyncio.run(test())
+
     def test_async_object_param(self):
         async def test():
             megaphone = new_megaphone()

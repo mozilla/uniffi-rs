@@ -541,6 +541,18 @@ async fn cancel_delay_using_trait(obj: Arc<dyn AsyncParser>, delay_ms: i32) {
     assert_eq!(future.await, Err(Aborted));
 }
 
+#[uniffi::export]
+async fn drop_delay_on_other_thread(obj: Arc<dyn AsyncParser>, delay_ms: i32) {
+    let mut future = Box::pin(async move { obj.delay(delay_ms).await });
+    // Poll once to start the foreign call
+    assert!(futures::poll!(&mut future).is_pending());
+    thread::spawn(move || {
+        // Give the foreign event loop time to go idle
+        thread::sleep(Duration::from_millis(100));
+        drop(future);
+    });
+}
+
 /// A test object with no (async) methods.
 #[derive(uniffi::Object)]
 pub struct TestObject;
