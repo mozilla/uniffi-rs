@@ -1,0 +1,6 @@
+# Stub, `my-app` and `my-dep` need to depend on `uniffi` to be used as source crates.
+[package]
+name = "uniffi"
+version = "0.1.0"
+edition = "2021"
+publish = false

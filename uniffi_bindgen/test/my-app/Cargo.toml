@@ -1,0 +1,15 @@
+[package]
+name = "my-app"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+uniffi = { path = "../uniffi" }
+renamed-dep = { package = "my-dep", path = "../my-dep" }
+
+[features]
+default = ["net"]
+net = ["http"]
+http = ["renamed-dep/extra"]
+unused = []
