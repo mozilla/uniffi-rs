@@ -2996,6 +2996,8 @@ For example, a function might declare an optional arg as <code>void hello(option
 </tr>
 </tbody>
 </table>
+<p>Strings in UDL have no escape sequences: a backslash is just a backslash, and a double quote can't be
+part of the value. In proc-macros they are normal Rust string literals.</p>
 <p>Custom types support the literal of their "bridge" type.</p>
 <p>Note that <code>HashMap</code> and other types do support "natural defaults" described above.</p>
 <h2 id="integer-literals">Integer literals</h2>
