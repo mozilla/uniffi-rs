@@ -20,6 +20,8 @@
   `_1`, etc. ([#2842](https://github.com/mozilla/uniffi-rs/issues/2842)).
 
 ### What's Fixed
+- Swift: enums with associated values and an integer `#[repr]` now compile. Only enums
+  without associated values use a Swift raw type ([#3161](https://github.com/mozilla/uniffi-rs/issues/3161)).
 - Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
   BSD archives over 4 GiB (`__.SYMDEF_64`), or that have no index at all, by checking every object
   member. Previously it reported that no UniFFI metadata was found.
