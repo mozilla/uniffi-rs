@@ -12,6 +12,11 @@
 [All changes in [[UnreleasedUniFFIVersion]]](https://github.com/mozilla/uniffi-rs/compare/v0.33.0...HEAD).
 
 ### What's New
+- Kotlin: async callback interface methods now launch on `Dispatchers.Unconfined` instead of
+  `Dispatchers.Default` for both JNA and JNI bindings. The callback runs inline on the thread
+  polling the Rust future until its first suspension, so code before the first suspension can run
+  on the caller's or UI thread and can re-enter Rust synchronously
+  ([#3125](https://github.com/mozilla/uniffi-rs/pull/3125)).
 - Swift: the new `generate_codable_types` option makes selected records and enums
   conform to `Codable` without enabling `generate_codable_conformance` for every type. Records and
   enums they reference must be listed too.
