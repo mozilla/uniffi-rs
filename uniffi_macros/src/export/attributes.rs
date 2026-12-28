@@ -223,6 +223,7 @@ impl UniffiAttributeArgs for ExportImplArgs {
 #[derive(Default)]
 pub struct ExportStructArgs {
     pub(crate) traits: HashSet<UniffiTraitDiscriminants>,
+    pub(crate) name: Option<String>,
 }
 
 impl Parse for ExportStructArgs {
@@ -238,32 +239,44 @@ impl UniffiAttributeArgs for ExportStructArgs {
             input.parse::<Option<kw::Debug>>()?;
             Ok(Self {
                 traits: HashSet::from([UniffiTraitDiscriminants::Debug]),
+                ..Self::default()
             })
         } else if lookahead.peek(kw::Display) {
             input.parse::<Option<kw::Display>>()?;
             Ok(Self {
                 traits: HashSet::from([UniffiTraitDiscriminants::Display]),
+                ..Self::default()
             })
         } else if lookahead.peek(kw::Hash) {
             input.parse::<Option<kw::Hash>>()?;
             Ok(Self {
                 traits: HashSet::from([UniffiTraitDiscriminants::Hash]),
+                ..Self::default()
             })
         } else if lookahead.peek(kw::Eq) {
             input.parse::<Option<kw::Eq>>()?;
             Ok(Self {
                 traits: HashSet::from([UniffiTraitDiscriminants::Eq]),
+                ..Self::default()
             })
         } else if lookahead.peek(kw::Ord) {
             input.parse::<Option<kw::Ord>>()?;
             Ok(Self {
                 traits: HashSet::from([UniffiTraitDiscriminants::Ord]),
+                ..Self::default()
+            })
+        } else if lookahead.peek(kw::name) {
+            let _: kw::name = input.parse()?;
+            let _: Token![=] = input.parse()?;
+            Ok(Self {
+                name: Some(input.parse::<LitStr>()?.value()),
+                ..Self::default()
             })
         } else {
             Err(syn::Error::new(
                 input.span(),
                 format!(
-                    "uniffi::export struct attributes must be builtin trait names; `{input}` is invalid"
+                    "uniffi::export struct attributes must be builtin trait names or `name`; `{input}` is invalid"
                 ),
             ))
         }
@@ -272,7 +285,10 @@ impl UniffiAttributeArgs for ExportStructArgs {
     fn merge(self, other: Self) -> syn::Result<Self> {
         let mut traits = self.traits;
         traits.extend(other.traits);
-        Ok(Self { traits })
+        Ok(Self {
+            traits,
+            name: either_attribute_arg(self.name, other.name)?,
+        })
     }
 }
 

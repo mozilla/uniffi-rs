@@ -234,6 +234,35 @@ impl AsyncTestTraitInterface for TestTraitInterfaceImpl {
     }
 }
 
+/// Async trait interface with methods that input/output other trait interfaces
+#[uniffi::export(with_foreign)]
+#[allow(clippy::double_must_use)]
+#[async_trait::async_trait]
+pub trait AsyncTestTraitInterfaceProvider: Send + Sync {
+    async fn roundtrip_trait_interface(
+        &self,
+        interface: Arc<dyn TestTraitInterface>,
+    ) -> Arc<dyn TestTraitInterface>;
+    /// This should return an error if `value == 0` otherwise it should return a new trait interface
+    async fn create_or_throw(&self, value: u32) -> Result<Arc<dyn TestTraitInterface>, TestError>;
+}
+
+#[uniffi::export]
+pub async fn invoke_async_test_trait_interface_provider_roundtrip_trait_interface(
+    provider: Arc<dyn AsyncTestTraitInterfaceProvider>,
+    interface: Arc<dyn TestTraitInterface>,
+) -> Arc<dyn TestTraitInterface> {
+    provider.roundtrip_trait_interface(interface).await
+}
+
+#[uniffi::export]
+pub async fn invoke_async_test_trait_interface_provider_create_or_throw(
+    provider: Arc<dyn AsyncTestTraitInterfaceProvider>,
+    value: u32,
+) -> Result<Arc<dyn TestTraitInterface>, TestError> {
+    provider.create_or_throw(value).await
+}
+
 /// Rust-only trait interface: no foreign impl.
 /// A single method is enough to smoke-test the foreign-only codegen path.
 #[uniffi::export(rust)]
