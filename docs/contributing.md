@@ -120,7 +120,7 @@ Before submitting a PR:
   - "Work in progress" pull requests are welcome, but should be clearly labeled as such and should not be merged until all tests pass and the code has been reviewed.
     - You can label pull requests as "Work in progress" by using the Github PR UI to indicate this PR is a draft ([learn more about draft PRs](https://docs.github.com/en/github/collaborating-with-issues-and-pull-requests/about-pull-requests#draft-pull-requests)).
 - Run `cargo fmt` to ensure your Rust code is correctly formatted. You should run this command after running tests and before pushing changes so that any fixes for failed tests are included.
-- Your patch should include a changelog entry in the "unreleased" section of [CHANGES.md](../CHANGES.md), particularly
+- Your patch should include a changelog entry in the "unreleased" section of [CHANGELOG.md](../CHANGELOG.md), particularly
   if it would be a breaking change for consumers of the tool.
 - If your patch adds new dependencies, they must follow our [dependency management guidelines](./dependency-management.md).
   Please include a summary of the due diligence applied in selecting new dependencies.

@@ -16,6 +16,10 @@ assert(e == EnumWithDefault.otherVariant(a: "default"))
 // Default arguments
 assert(funcWithDefault() == "DEFAULT");
 assert(funcWithDefault(arg: "NON-DEFAULT") == "NON-DEFAULT");
+assert(
+    funcWithEscapedDefault() ==
+        "C:\\temp\\new \"hi\" $arg ${arg} #{arg} #$0 \\(arg)\r\n\t\0\u{1b}é"
+)
 
 let i = InterfaceWithDefaults();
 assert(i.methodWithDefault() == "DEFAULT")

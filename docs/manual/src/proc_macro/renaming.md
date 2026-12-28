@@ -39,6 +39,8 @@ pub enum Enum {
 
 If you are renaming both the object and a callable, you must specify the new name in both the `derive` and the `uniffi::export` macros.
 
+The same goes for [builtin traits](../types/uniffi_traits.md) exported on a renamed record, enum or object, for example `#[uniffi::export(Debug, name = "RenamedObject")]`.
+
 Traits cannot yet be renamed, but trait methods can be renamed as usual.
 
 ```rust
