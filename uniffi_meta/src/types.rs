@@ -210,7 +210,8 @@ impl Type {
     /// named type, so that a nested type from another crate is renamed by the
     /// rules of the crate that defines it.
     pub fn rename_recursive(&mut self, name_transformer: &impl Fn(&str, &str) -> String) {
-        // Rename the current type if it has a name
+        // Rename the current type if it has a name. Types have either both a module path and a
+        // name or neither, so this doesn't skip any named types.
         if let (Some(module_path), Some(name)) = (self.module_path(), self.name()) {
             self.rename(name_transformer(module_path, name));
         }
