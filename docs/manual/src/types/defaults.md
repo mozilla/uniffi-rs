@@ -69,6 +69,9 @@ Most of the [builtin types](./builtin_types.md) support obvious values:
 | `Vec<>`              | `[]`.
 | `HashMap`            | `{}` in UDL only.
 
+Strings in UDL have no escape sequences: a backslash is just a backslash, and a double quote can't be
+part of the value. In proc-macros they are normal Rust string literals.
+
 Custom types support the literal of their "bridge" type.
 
 Note that `HashMap` and other types do support "natural defaults" described above.

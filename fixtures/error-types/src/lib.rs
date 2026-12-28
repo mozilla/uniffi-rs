@@ -190,6 +190,8 @@ pub enum Error {
     },
     #[error(transparent)]
     InnerError { error: Inner },
+    #[error("Message: {message:?}")]
+    Message { message: Option<String> },
 }
 
 #[uniffi::export]
@@ -215,6 +217,10 @@ fn oops_enum(i: u16) -> Result<(), Error> {
     } else if i == 5 {
         Err(Error::InnerError {
             error: Inner::CaseA("inner".to_string()),
+        })
+    } else if i == 6 {
+        Err(Error::Message {
+            message: Some("the message".to_string()),
         })
     } else {
         panic!("unknown variant {i}")
