@@ -63,7 +63,7 @@ pub fn render_literal(lit: &general::Literal, context: &Context) -> Result<Strin
     Ok(match lit {
         general::Literal::Boolean(true) => "True".to_string(),
         general::Literal::Boolean(false) => "False".to_string(),
-        general::Literal::String(s) => format!("\"{s}\""),
+        general::Literal::String(s) => string_literal(s),
         // https://docs.python.org/3/reference/lexical_analysis.html#integer-literals
         general::Literal::Int(i, radix, _) => match radix {
             Radix::Octal => format!("int(0o{i:o})"),
@@ -95,6 +95,20 @@ pub fn render_literal(lit: &general::Literal, context: &Context) -> Result<Strin
             }
         },
     })
+}
+
+/// Render a string as a double-quoted Python literal.
+fn string_literal(s: &str) -> String {
+    let mut literal = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' | '\\' => literal.extend(['\\', c]),
+            c if c.is_control() => literal.push_str(&format!("\\u{:04x}", c as u32)),
+            c => literal.push(c),
+        }
+    }
+    literal.push('"');
+    literal
 }
 
 pub fn arg_literal(default: &general::DefaultValue, context: &Context) -> Result<String> {

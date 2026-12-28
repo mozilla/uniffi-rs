@@ -59,7 +59,7 @@ fn render_lit(lit: &Literal, context: &Context) -> Result<String> {
     Ok(match lit {
         Literal::Boolean(true) => "true".into(),
         Literal::Boolean(false) => "false".into(),
-        Literal::String(s) => format!("\"{}\"", s.replace('"', "\\\"")),
+        Literal::String(s) => string_literal(s),
         Literal::UInt(value, _, type_node) => match &type_node.ty {
             Type::Int8 => format!("{value}.toByte()"),
             Type::UInt8 => format!("{value}.toUByte()"),
@@ -110,4 +110,20 @@ fn render_lit(lit: &Literal, context: &Context) -> Result<String> {
         Literal::None => "null".to_string(),
         Literal::Some { inner } => render_default(inner, context)?,
     })
+}
+
+/// Render a string as a double-quoted Kotlin literal.
+///
+/// `$` would start a template. The only escape for an arbitrary character is `\uXXXX`.
+fn string_literal(s: &str) -> String {
+    let mut literal = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' | '\\' | '$' => literal.extend(['\\', c]),
+            c if c.is_control() => literal.push_str(&format!("\\u{:04x}", c as u32)),
+            c => literal.push(c),
+        }
+    }
+    literal.push('"');
+    literal
 }

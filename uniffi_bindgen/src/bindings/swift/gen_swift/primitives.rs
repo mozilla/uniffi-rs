@@ -9,6 +9,23 @@ use crate::{
     Result,
 };
 
+/// Render a string as a double-quoted Swift literal.
+///
+/// Escaping `\` also takes care of `\(...)` interpolation. Control characters become `\n` or
+/// `\u{1b}`, which Swift writes like Rust.
+fn string_literal(s: &str) -> String {
+    let mut literal = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' | '\\' => literal.extend(['\\', c]),
+            c if c.is_control() => literal.push_str(&c.escape_default().to_string()),
+            c => literal.push(c),
+        }
+    }
+    literal.push('"');
+    literal
+}
+
 fn render_literal(literal: &Literal) -> Result<String> {
     fn typed_number(type_: &Type, num_str: String) -> Result<String> {
         let unwrapped_type = match type_ {
@@ -41,7 +58,7 @@ fn render_literal(literal: &Literal) -> Result<String> {
 
     Ok(match literal {
         Literal::Boolean(v) => format!("{v}"),
-        Literal::String(s) => format!("\"{s}\""),
+        Literal::String(s) => string_literal(s),
         Literal::Int(i, radix, type_) => typed_number(
             type_,
             match radix {
