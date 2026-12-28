@@ -73,7 +73,7 @@ def _uniffi_check_call_status(error_ffi_converter, call_status):
 def _uniffi_trait_interface_call(call_status, make_call, write_return_value):
     try:
         return write_return_value(make_call())
-    except Exception as e:
+    except BaseException as e:
         call_status.code = _UniffiRustCallStatus.CALL_UNEXPECTED_ERROR
         call_status.error_buf = {{ builtin_types.string.ffi_converter_name }}.lower(repr(e))
 
@@ -84,6 +84,6 @@ def _uniffi_trait_interface_call_with_error(call_status, make_call, write_return
         except error_type as e:
             call_status.code = _UniffiRustCallStatus.CALL_ERROR
             call_status.error_buf = lower_error(e)
-    except Exception as e:
+    except BaseException as e:
         call_status.code = _UniffiRustCallStatus.CALL_UNEXPECTED_ERROR
         call_status.error_buf = {{ builtin_types.string.ffi_converter_name }}.lower(repr(e))
