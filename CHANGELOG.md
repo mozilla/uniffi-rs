@@ -24,21 +24,40 @@
   was keyed on `Debug`, so a `Display`-only enum failed at runtime with an undefined symbol and a
   `Debug`-only enum didn't compile unless it also implemented `Display`
   ([#3149](https://github.com/mozilla/uniffi-rs/issues/3149)).
+- Async methods of a foreign-implemented trait or callback interface that return trait
+  objects, such as `Arc<dyn MyTrait>`, now compile. Previously the build failed with a lifetime
+  error ([#3023](https://github.com/mozilla/uniffi-rs/issues/3023)).
 - Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
   BSD archives over 4 GiB (`__.SYMDEF_64`), or that have no index at all, by checking every object
   member. Previously it reported that no UniFFI metadata was found.
+- `UniffiForeignPointerCell::set` is now `unsafe` and requires `T: Sync`. The generated callback
+  interface init functions (`uniffi_<namespace>_fn_init_callback_vtable_<name>`) are now
+  `unsafe extern "C"` too. Their C ABI is unchanged, but Rust code that calls them needs an
+  `unsafe` block.
 - `[bindings.<language>.rename]` is now applied to the return type of constructors as well. 
   Previously the field kept referring to the pre-rename name, referencing a nonexistent class.
 - A panic while dropping an async future is now caught, like other panics at the FFI boundary.
   Previously, it aborted the process.
+- Swift: an argument whose name is a C keyword, such as an argument renamed to `int` in
+  `uniffi.toml`, no longer breaks the bridging header. The header now leaves out argument names
+  ([#2805](https://github.com/mozilla/uniffi-rs/issues/2805)).
 - A panic payload that panics when it's dropped no longer aborts the process if the payload of that
   second panic panics too.
+- Swift binding generation now formats the generated source file in place and tries the next
+  formatter when a command fails.
 - Swift: a method with a `&mut [u8]` / `[ByMutRef] bytes` argument now compiles. The object's
   protocol declared the argument without `inout`, so the class didn't conform to it.
+- Kotlin: an error variant with a `String` or `Option<String>` field named `message` now compiles,
+  and the field becomes the exception's `message`
+  ([#2065](https://github.com/mozilla/uniffi-rs/issues/2065)).
 - Kotlin, Python and Swift: imports listed in a custom type's `imports` config are no longer
   duplicated when the generated code already imports the same name. In Kotlin, a duplicate import,
   such as `java.nio.ByteBuffer`, failed to compile
   ([#2807](https://github.com/mozilla/uniffi-rs/issues/2807)).
+- Builtin traits (`#[uniffi::export(Debug, Display, Eq, Hash, Ord)]`) can now be exported on a
+  record, enum or object renamed with `#[uniffi(name = "...")]`. As with impl blocks, pass the new
+  name to the export too: `#[uniffi::export(Debug, name = "RenamedObject")]`
+  ([#3024](https://github.com/mozilla/uniffi-rs/issues/3024)).
 - A UDL file can now end with a `//` comment. Previously the comment was left unparsed and the
   build failed with "Error parsing the IDL"
   (via [#1236](https://github.com/mozilla/uniffi-rs/issues/1236)).
@@ -49,6 +68,10 @@
 - Swift: the generated `RustBuffer` initializer now takes `uniffiBytes:` instead of `bytes:`, so it
   no longer clashes with the `Data.bytes` property added in Swift 6.2
   ([#2803](https://github.com/mozilla/uniffi-rs/issues/2803)).
+- String defaults are now escaped in the generated code. A backslash, a double quote, a control
+  character, `$` in Kotlin or `#{` in Ruby gave a wrong value or code that didn't compile. This also
+  means that an escape sequence in a UDL default, like `"a\nb"`, is no longer interpreted by the
+  foreign language ([#3148](https://github.com/mozilla/uniffi-rs/issues/3148)).
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 

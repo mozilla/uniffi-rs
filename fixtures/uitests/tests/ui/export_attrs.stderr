@@ -6,7 +6,7 @@ error: uniffi::export on a struct must supply a builtin trait name. Did you mean
   |
   = note: this error originates in the attribute macro `uniffi::export` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error: uniffi::export struct attributes must be builtin trait names; `Dixplay` is invalid
+error: uniffi::export struct attributes must be builtin trait names or `name`; `Dixplay` is invalid
  --> tests/ui/export_attrs.rs:8:18
   |
 8 | #[uniffi::export(Dixplay)]

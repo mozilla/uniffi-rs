@@ -312,6 +312,49 @@ class TestAsyncTraitInterfaces < Test::Unit::TestCase
   end
 end
 
+class TestAsyncTraitInterfaceProviders < Test::Unit::TestCase
+  include UniffiBindgenTests
+
+  class AsyncTraitProviderImpl < AsyncTestTraitInterfaceProvider
+    def roundtrip_trait_interface(interface)
+      interface
+    end
+
+    def create_or_throw(value)
+      raise UniffiBindgenTests::TestError::Failure1 if value.zero?
+
+      TraitImpl.new(value)
+    end
+  end
+
+  def test_roundtrip_rust_impl
+    impl = UniffiBindgenTests.invoke_async_test_trait_interface_provider_roundtrip_trait_interface(
+      AsyncTraitProviderImpl.new, UniffiBindgenTests.create_test_trait_interface(42)
+    )
+    assert_equal 42, impl.get_value
+  end
+
+  def test_roundtrip_rb_impl
+    impl = UniffiBindgenTests.invoke_async_test_trait_interface_provider_roundtrip_trait_interface(
+      AsyncTraitProviderImpl.new, TraitImpl.new(42)
+    )
+    assert_equal 42, UniffiBindgenTests.invoke_test_trait_interface_get_value(impl)
+  end
+
+  def test_create_or_throw
+    impl = UniffiBindgenTests.invoke_async_test_trait_interface_provider_create_or_throw(
+      AsyncTraitProviderImpl.new, 42
+    )
+    assert_equal 42, UniffiBindgenTests.invoke_test_trait_interface_get_value(impl)
+
+    assert_raises(TestError::Failure1) do
+      UniffiBindgenTests.invoke_async_test_trait_interface_provider_create_or_throw(
+        AsyncTraitProviderImpl.new, 0
+      )
+    end
+  end
+end
+
 class TestRustOnlyTraitInterfaces < Test::Unit::TestCase
   include UniffiBindgenTests
 

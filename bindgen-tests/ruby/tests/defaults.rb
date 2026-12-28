@@ -44,6 +44,11 @@ class TestDefaults < Test::Unit::TestCase
     assert_equal 'NON-DEFAULT', UniffiBindgenTests.func_with_default('NON-DEFAULT')
   end
 
+  def test_func_with_escaped_default
+    assert_equal "C:\\temp\\new \"hi\" $arg ${arg} \#{arg} \#$0 \\(arg)\r\n\t\x00\x1bé",
+                 UniffiBindgenTests.func_with_escaped_default
+  end
+
   def test_interface_method_with_default
     iface = InterfaceWithDefaults.new
 
