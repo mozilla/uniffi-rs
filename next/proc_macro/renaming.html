@@ -2965,6 +2965,7 @@ For language-specific renaming, which offers renaming enum varients, record memb
 </code></pre></div>
 <h3 id="objects-traits-and-methods">Objects, Traits, and methods</h3>
 <p>If you are renaming both the object and a callable, you must specify the new name in both the <code>derive</code> and the <code>uniffi::export</code> macros.</p>
+<p>The same goes for <a href="../types/uniffi_traits.html">builtin traits</a> exported on a renamed record, enum or object, for example <code>#[uniffi::export(Debug, name = "RenamedObject")]</code>.</p>
 <p>Traits cannot yet be renamed, but trait methods can be renamed as usual.</p>
 <div class="highlight"><pre><span></span><code><span class="cp">#[derive(uniffi::Object)]</span>
 <span class="cp">#[uniffi(name = </span><span class="s">&quot;RenamedObject&quot;</span><span class="cp">)]</span>
