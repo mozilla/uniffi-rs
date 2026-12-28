@@ -45,6 +45,9 @@
 - Swift: the generated `RustBuffer` initializer now takes `uniffiBytes:` instead of `bytes:`, so it
   no longer clashes with the `Data.bytes` property added in Swift 6.2
   ([#2803](https://github.com/mozilla/uniffi-rs/issues/2803)).
+- Kotlin, Swift and Ruby: excluding a method of a callback interface or foreign trait in
+  `uniffi.toml` is now an error. Previously the method was left out of the vtable and Rust called
+  the wrong foreign method ([#3145](https://github.com/mozilla/uniffi-rs/issues/3145)).
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 

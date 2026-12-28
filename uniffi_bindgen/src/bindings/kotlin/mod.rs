@@ -31,7 +31,7 @@ pub fn generate(loader: &BindgenLoader, options: GenerateOptions) -> Result<()> 
     let cdylib = loader.library_name(&options.source).map(|l| l.to_string());
     let mut components =
         loader.load_components(cis, |ci, toml| parse_config(ci, toml, cdylib.clone()))?;
-    apply_renames(&mut components);
+    apply_renames(&mut components)?;
 
     // Check for primary constructors after `apply_renames` is called, so that we honor exclusions.
     for c in components.iter() {
@@ -104,10 +104,10 @@ fn parse_config(
 }
 
 // A helper for renaming items.
-fn apply_renames(components: &mut Vec<Component<Config>>) {
+fn apply_renames(components: &mut Vec<Component<Config>>) -> Result<()> {
     // Remove excluded items, this happens before renaming
     for c in components.iter_mut() {
-        apply_exclusions(&mut c.ci, &c.config.exclude);
+        apply_exclusions(&mut c.ci, &c.config.exclude)?;
     }
 
     // Collect all rename configurations from all components, keyed by module_path
@@ -141,4 +141,5 @@ fn apply_renames(components: &mut Vec<Component<Config>>) {
             }
         }
     }
+    Ok(())
 }
