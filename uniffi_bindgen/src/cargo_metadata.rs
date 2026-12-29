@@ -107,6 +107,8 @@ impl CrateConfigSupplier {
             .or_default()
             .insert(feature.to_string())
         {
+            // `insert` returned false: the feature was already in `feature_map`, so the features it
+            // enables are too.
             return;
         }
         let Some(package) = self.get_package(crate_name) else {
