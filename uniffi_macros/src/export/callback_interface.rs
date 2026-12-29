@@ -274,6 +274,7 @@ fn gen_method_impl(sig: &FnSignature, vtable_cell: &Ident) -> syn::Result<TokenS
         let uniffi_call = quote! {
             let #vtable = #vtable_cell.get();
             let #call_result = ::uniffi::foreign_async_call::<_, #lift_return_type>(
+                ::uniffi::foreign_future_complete::<#return_ty, crate::UniFfiTag>,
                 move |#future_callback, #future_callback_data, #foreign_future_dropped_callback| {
                     (#vtable.#ident)(
                         self.handle,
