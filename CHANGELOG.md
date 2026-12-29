@@ -81,6 +81,9 @@
 - Python: Fixed `TypeError` when constructing an error value for an error with a tuple-style variant
   that has a `Vec`, `Option` or `HashMap` field
   ([#3151](https://github.com/mozilla/uniffi-rs/issues/3151)).
+- Python: exporting a function named after a Python builtin, such as `len`, `print` or `bytes`, no longer
+  breaks the generated code, which called the exported function instead of the builtin
+  ([#3159](https://github.com/mozilla/uniffi-rs/issues/3159)).
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 

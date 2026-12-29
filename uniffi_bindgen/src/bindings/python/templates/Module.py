@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 from dataclasses import dataclass
+import builtins as _uniffi_builtins
 {%- for import in imports %}
 {{ import|import_statement }}
 {%- endfor %}

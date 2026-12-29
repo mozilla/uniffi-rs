@@ -5,7 +5,10 @@
 //! A combined Rust + Python keywords test, ensuring we overlap enough so we have
 //! good tests for both.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 #[uniffi::export]
 pub fn r#if(_async: u8) {}
@@ -112,6 +115,144 @@ uniffi::custom_newtype!(r#else, r#for);
 #[uniffi::export]
 pub fn get_else(e: r#else) -> r#else {
     e
+}
+
+// Functions named after common builtins that generated code may use - #3159.
+#[uniffi::export]
+pub fn bool() -> bool {
+    true
+}
+
+#[uniffi::export]
+pub fn bytearray() -> bool {
+    true
+}
+
+#[uniffi::export]
+pub fn bytes() -> bool {
+    true
+}
+
+#[uniffi::export]
+pub fn dict() -> bool {
+    true
+}
+
+#[uniffi::export]
+pub fn float() -> bool {
+    true
+}
+
+#[uniffi::export]
+pub fn getattr() -> bool {
+    true
+}
+
+#[uniffi::export]
+pub fn int() -> bool {
+    true
+}
+
+#[uniffi::export]
+pub fn isinstance() -> bool {
+    true
+}
+
+#[uniffi::export]
+pub fn len() -> bool {
+    true
+}
+
+#[uniffi::export]
+pub fn map() -> bool {
+    true
+}
+
+#[uniffi::export]
+pub fn print() -> bool {
+    true
+}
+
+#[uniffi::export]
+pub fn range() -> bool {
+    true
+}
+
+#[uniffi::export]
+pub fn repr() -> bool {
+    true
+}
+
+#[uniffi::export]
+pub fn str() -> bool {
+    true
+}
+
+#[uniffi::export]
+pub fn r#type() -> bool {
+    true
+}
+
+// Types and functions that exercise the generated converters, callbacks, and defaults while
+// the builtins above are shadowed (just calling the `-> bool` functions above wouldn't hit
+// string/bytes/float/collection/tuple/error/callback/octal-default code paths).
+#[derive(uniffi::Record)]
+pub struct BuiltinsRecord {
+    pub string: String,
+    pub bytes: Vec<u8>,
+    pub int: i32,
+    pub float: f64,
+    pub list: Vec<String>,
+    pub map: HashMap<String, u8>,
+    pub set: HashSet<u8>,
+}
+
+#[uniffi::export]
+pub fn roundtrip_builtins_record(value: BuiltinsRecord) -> BuiltinsRecord {
+    value
+}
+
+#[derive(uniffi::Enum)]
+pub enum BuiltinsEnum {
+    Named { value: String },
+    Tuple(String, u8),
+}
+
+#[uniffi::export]
+pub fn roundtrip_builtins_enum(value: BuiltinsEnum) -> BuiltinsEnum {
+    value
+}
+
+#[derive(uniffi::Error, Debug, thiserror::Error)]
+pub enum BuiltinsError {
+    #[error("named")]
+    Named { value: String },
+    #[error("tuple")]
+    Tuple(bool),
+}
+
+#[uniffi::export(with_foreign)]
+pub trait BuiltinsCallback: Send + Sync {
+    fn call(&self, error: Option<u8>) -> Result<String, BuiltinsError>;
+}
+
+#[uniffi::export]
+pub fn invoke_builtins_callback(
+    callback: Arc<dyn BuiltinsCallback>,
+    error: Option<u8>,
+) -> Result<String, BuiltinsError> {
+    callback.call(error)
+}
+
+#[uniffi::export(default(value = 0o17))]
+pub fn octal_default(value: i32) -> i32 {
+    value
+}
+
+/// Takes its argument as borrowed bytes, which have a converter of their own.
+#[uniffi::export]
+pub fn count_borrowed_bytes(value: &[u8]) -> u64 {
+    value.len() as u64
 }
 
 uniffi::setup_scaffolding!("keywords_rust");

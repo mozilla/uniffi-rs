@@ -52,20 +52,20 @@ pub fn map_return_type(return_type: general::ReturnType, context: &Context) -> R
 
 pub fn type_name(ty: &Type, context: &Context) -> Result<String> {
     Ok(match ty {
-        Type::Boolean => "bool".to_string(),
-        Type::String => "str".to_string(),
-        Type::Bytes => "bytes".to_string(),
-        Type::Int8 => "int".to_string(),
-        Type::Int16
+        Type::Boolean => "_uniffi_builtins.bool".to_string(),
+        Type::String => "_uniffi_builtins.str".to_string(),
+        Type::Bytes => "_uniffi_builtins.bytes".to_string(),
+        Type::Int8
+        | Type::Int16
         | Type::Int32
         | Type::Int64
         | Type::UInt8
         | Type::UInt16
         | Type::UInt32
-        | Type::UInt64 => "int".to_string(),
+        | Type::UInt64 => "_uniffi_builtins.int".to_string(),
         Type::Duration => "Duration".to_string(),
         Type::Timestamp => "Timestamp".to_string(),
-        Type::Float32 | Type::Float64 => "float".to_string(),
+        Type::Float32 | Type::Float64 => "_uniffi_builtins.float".to_string(),
         Type::Interface {
             namespace, name, ..
         }
@@ -97,7 +97,7 @@ pub fn type_name(ty: &Type, context: &Context) -> Result<String> {
             key_type,
             value_type,
         } => format!(
-            "dict[{}, {}]",
+            "_uniffi_builtins.dict[{}, {}]",
             type_name(key_type, context)?,
             type_name(value_type, context)?
         ),
@@ -128,7 +128,7 @@ pub fn type_annotation(ty: &Type, context: &Context) -> Result<String> {
             key_type,
             value_type,
         } => Ok(format!(
-            "dict[{}, {}]",
+            "_uniffi_builtins.dict[{}, {}]",
             type_annotation(key_type, context)?,
             type_annotation(value_type, context)?
         )),

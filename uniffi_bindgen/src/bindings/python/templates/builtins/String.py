@@ -1,8 +1,8 @@
 class {{ type_node.ffi_converter_name }}:
     @staticmethod
     def check_lower(value):
-        if not isinstance(value, str):
-            raise TypeError("argument must be str, not {}".format(type(value).__name__))
+        if not _uniffi_builtins.isinstance(value, _uniffi_builtins.str):
+            raise TypeError("argument must be str, not {}".format(_uniffi_builtins.type(value).__name__))
         return value
 
     @staticmethod
@@ -16,7 +16,7 @@ class {{ type_node.ffi_converter_name }}:
     @staticmethod
     def write(value, buf):
         utf8_bytes = value.encode("utf-8")
-        buf.write_i32(len(utf8_bytes))
+        buf.write_i32(_uniffi_builtins.len(utf8_bytes))
         buf.write(utf8_bytes)
 
     @staticmethod
