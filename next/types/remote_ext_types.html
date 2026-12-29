@@ -2884,9 +2884,9 @@ which varies slightly for each language:</p>
 rust-crate-name = &quot;kotlin.package.name&quot;
 </code></pre></div>
 <h3 id="swift">Swift</h3>
-<p>For Swift, you must compile all generated <code>.swift</code> files together in a single
-module since the generate code expects that it can access external types
-without importing them.</p>
+<p>Make sure you follow the build guidance in
+<a href="../swift/module.html#projects-with-several-crates">Compiling a Swift module</a>. If not, you will get
+errors like <code>cannot find type 'X' in scope</code> when using external types.</p>
 <h3 id="ruby">Ruby</h3>
 <p>For Ruby, external types are supported in library mode
 (<code>generate --library [path-to-cdylib]</code>). Single-UDL generation (<code>generate [udl-path]</code>)
