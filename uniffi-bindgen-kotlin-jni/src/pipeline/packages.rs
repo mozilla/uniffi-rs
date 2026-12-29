@@ -18,52 +18,15 @@ pub fn map_namespace(input: general::Namespace, context: &Context) -> Result<Pac
         .collect();
 
     let interfaces = map_interfaces(&input.type_definitions, &context)?;
-    let mut type_definitions = input.type_definitions.map_node(&context)?;
-    add_uniffi_package_external_types(&mut type_definitions, &context)?;
     Ok(Package {
         name: context.package_name_for_namespace(&input.name)?.to_string(),
         crate_name: input.name,
         config,
         functions: input.functions.map_node(&context)?,
+        type_definitions: input.type_definitions.map_node(&context)?,
         interfaces,
-        type_definitions,
         imports,
     })
-}
-
-/// Add TypeDefinition::External for FFI code in the `uniffi` package
-fn add_uniffi_package_external_types(
-    type_definitions: &mut Vec<TypeDefinition>,
-    context: &Context,
-) -> Result<()> {
-    let mut simple_types_seen = HashSet::new();
-    for type_def in type_definitions.iter_mut() {
-        if let TypeDefinition::Simple(type_node) = type_def {
-            simple_types_seen.insert(type_node.ty.clone());
-        }
-        if !type_def.type_node().ty.has_user_type() {
-            *type_def = TypeDefinition::External(ExternalType {
-                package_name: "uniffi".to_string(),
-                self_type: type_def.type_node().clone(),
-            });
-        }
-    }
-
-    // Ensure we have a TypeDefinition::External for all builtin types.
-    //
-    // This is needed because the FFI code for complex types can depends on these.
-    // For example `Option` depends on `readBoolean` and `writeBoolean`
-    let builtin_types = context.builtin_types()?;
-    builtin_types.visit(|type_node: &TypeNode| {
-        if !simple_types_seen.contains(&type_node.ty) {
-            type_definitions.push(TypeDefinition::External(ExternalType {
-                package_name: "uniffi".to_string(),
-                self_type: type_node.clone(),
-            }));
-        }
-    });
-
-    Ok(())
 }
 
 pub fn map_interfaces(
@@ -143,7 +106,7 @@ impl Package {
             .chain(trait_methods)
     }
 
-    pub fn cached_static_method_vars(&self) -> impl IntoIterator<Item = String> + '_ {
+    pub fn cached_static_method_vars<'a>(&'a self) -> impl IntoIterator<Item = String> + 'a {
         let mut callback_vars = vec![];
         self.visit(|cbi: &CallbackInterface| {
             for meth in cbi.methods.iter() {
@@ -152,9 +115,16 @@ impl Package {
             callback_vars.push(cbi.free_fn_static_var_rs());
         });
 
+        // CachedStaticMethod variables for Kotlin lift functions to initialize.
+        // The same type may have multiple lift functions in different packages,
+        // but they all work the same.
+        // We'll use the lift function from the first `uniffi` package that calls the `initialize().
         let lift_kt_from_rust_vars = self
-            .lift_kt_from_rust_types_local()
-            .map(|type_node| self.lift_kt_from_rust_var(type_node));
+            .type_definitions
+            .iter()
+            .map(TypeDefinition::type_node)
+            .filter(|type_node| type_node.rust_calls_lift_kt)
+            .map(TypeNode::lift_kt_from_rust_var);
 
         callback_vars.into_iter().chain(lift_kt_from_rust_vars)
     }
@@ -232,58 +202,5 @@ impl Package {
             }
         });
         results.into_iter()
-    }
-
-    /// Types where we need to call the Kotlin lift function from Rust
-    ///
-    /// We need to do this for:
-    ///  * non-primitive types that are returned
-    ///  * error types that get thrown from Rust functions.
-    ///  * the inner type of boxed types
-    pub fn lift_kt_from_rust_types(&self) -> impl Iterator<Item = &TypeNode> {
-        let mut type_nodes = IndexMap::new();
-
-        self.visit(|callable: &Callable| {
-            if let Some(return_type) = callable.return_type() {
-                if !return_type.lowers_to_primitive() {
-                    type_nodes.insert(return_type.id, return_type);
-                }
-            }
-            if let Some(throws_type) = callable.throws_type() {
-                type_nodes.insert(throws_type.id, throws_type);
-            }
-        });
-        self.visit(|b: &BoxedType| {
-            type_nodes.insert(b.inner.id, &b.inner);
-        });
-
-        type_nodes.into_values()
-    }
-
-    /// Local types where we need to call the Kotlin lift function from Rust
-    ///
-    /// This is the set of types returned by [`Self::lift_kt_from_rust_types`] that
-    /// contain user-defined types. They're members of this package's Scaffolding class
-    /// rather than the shared Scaffolding class, see `DESIGN.md` for details.
-    pub fn lift_kt_from_rust_types_local(&self) -> impl Iterator<Item = &TypeNode> {
-        self.lift_kt_from_rust_types()
-            .filter(|ty| ty.ty.has_user_type())
-    }
-
-    /// Static Rust variable to call the Kotlin lift function from Rust
-    ///
-    /// For builtin types, this is shared across all packages,
-    /// for user types, this is specific to the package it's defined in.
-    /// See `DESIGN.md` for details.
-    pub fn lift_kt_from_rust_var(&self, type_node: &TypeNode) -> String {
-        if type_node.ty.has_user_type() {
-            format!(
-                "UNIFFI_CACHED_LIFT_KT_{}_{}",
-                self.crate_name.to_uppercase(),
-                type_node.id
-            )
-        } else {
-            format!("UNIFFI_CACHED_LIFT_KT_{}", type_node.id)
-        }
     }
 }

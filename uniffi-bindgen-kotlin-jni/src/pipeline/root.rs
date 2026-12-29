@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+use std::mem;
+
 use uniffi_bindgen::pipeline::general::sort::sort_type_definitions_ignore_container_children;
 
 use super::*;
@@ -22,30 +24,66 @@ pub fn map_root(mut input: general::Root, context: &Context) -> Result<Root> {
     }
     context.update_from_root(&input)?;
 
-    // Find type definitions for builtin types,
-    // these get defined in the `uniffi` package
-    let mut non_user_type_definitions = IndexMap::new();
-    for namespace in input.namespaces.values_mut() {
-        for type_def in namespace.type_definitions.iter() {
+    let mut root = Root {
+        cdylib: input.cdylib,
+        shared_ffi_package_type_definitions: vec![],
+        packages: Vec::from_iter(input.namespaces.map_node(&context)?.into_values()),
+    };
+
+    dedupe_type_definitions(&mut root, &context)?;
+    Ok(root)
+}
+
+/// De-duplicate type definitions
+///
+/// This function works to de-duplicate FFI functions by moving them into a shared package
+/// and replacing them with an `TypeDefinition::External` item.
+/// If multiple packages use the same `TypeDefinition` then this de-duplicates them.
+fn dedupe_type_definitions(root: &mut Root, context: &Context) -> Result<()> {
+    // Maps type ID to type definitions to add to `shared_ffi_package_type_definitions`
+    let mut shared_type_definitions_to_add = IndexMap::new();
+
+    for package in root.packages.iter_mut() {
+        let mut package_type_ids = HashSet::new();
+        for type_def in package.type_definitions.iter_mut() {
             let type_node = type_def.type_node();
+            let type_id = type_node.id;
+
+            package_type_ids.insert(type_id);
             if !type_node.ty.has_user_type() {
-                non_user_type_definitions
-                    .entry(type_node.id)
-                    .or_insert_with(|| type_def.clone());
+                let orig_type_def = mem::replace(
+                    type_def,
+                    TypeDefinition::External(ExternalType {
+                        package_name: "uniffi".to_string(),
+                        self_type: type_def.type_node().clone(),
+                    }),
+                );
+                shared_type_definitions_to_add.insert(type_id, orig_type_def);
             }
         }
+
+        // Ensure we have a TypeDefinition::External for all builtin types.
+        //
+        // This is needed because the FFI code for complex types can depends on these.
+        // For example `Option` depends on `readBoolean` and `writeBoolean`
+        let builtin_types = context.builtin_types()?;
+        builtin_types.visit(|type_node: &TypeNode| {
+            if !package_type_ids.contains(&type_node.id) {
+                package
+                    .type_definitions
+                    .push(TypeDefinition::External(ExternalType {
+                        package_name: "uniffi".to_string(),
+                        self_type: type_node.clone(),
+                    }));
+            }
+        });
     }
 
-    let packages = Vec::from_iter(input.namespaces.map_node(&context)?.into_values());
+    // Add de-duped type definitions
+    root.shared_ffi_package_type_definitions
+        .extend(shared_type_definitions_to_add.into_values());
 
-    Ok(Root {
-        cdylib: input.cdylib,
-        non_user_type_definitions: non_user_type_definitions
-            .into_values()
-            .collect::<Vec<_>>()
-            .map_node(&context)?,
-        packages,
-    })
+    Ok(())
 }
 
 impl Root {
@@ -81,36 +119,25 @@ impl Root {
         })
     }
 
-    /// Shared types where we need to call the Kotlin lift function from Rust
-    ///
-    /// This is the set of built-in types returned by
-    /// [`Package::lift_kt_from_rust_types`] that do not contain user-defined types.
-    /// See `DESIGN.md` for details.
-    pub fn lift_kt_from_rust_types_shared(&self) -> impl Iterator<Item = (&Package, &TypeNode)> {
-        let mut seen = HashSet::new();
-        self.packages
-            .iter()
-            .flat_map(|package| {
-                package
-                    .lift_kt_from_rust_types()
-                    .map(move |ty| (package, ty))
-            })
-            .filter(move |(_, ty)| !ty.ty.has_user_type() && seen.insert(ty.id))
-    }
-
     pub fn unique_type_definitions(&self) -> impl Iterator<Item = &TypeDefinition> {
         let mut seen = HashSet::new();
-        self.non_user_type_definitions
+        self.shared_ffi_package_type_definitions
             .iter()
             .chain(self.packages.iter().flat_map(|p| &p.type_definitions))
+            // Skip external types since we want to generate type definitions for the original
+            // and external type definitions share the same type ID with the originals.
+            .filter(|type_def| !type_def.is_external())
             .filter(move |type_def| seen.insert(type_def.type_node().id))
     }
 
     pub fn cached_static_method_vars(&self) -> impl IntoIterator<Item = String> + '_ {
         let always_present = ["UNIFFI_CONTINUATION_RESUME".into()];
         let lift_kt_from_rust_vars = self
-            .lift_kt_from_rust_types_shared()
-            .map(|(package, type_node)| package.lift_kt_from_rust_var(type_node));
+            .shared_ffi_package_type_definitions
+            .iter()
+            .map(TypeDefinition::type_node)
+            .filter(|type_node| type_node.rust_calls_lift_kt)
+            .map(TypeNode::lift_kt_from_rust_var);
 
         always_present.into_iter().chain(lift_kt_from_rust_vars)
     }

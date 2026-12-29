@@ -18,6 +18,16 @@ assert(roundtripExtInterface(interface: interface).getValue() == 20)
 
 assert(roundtripExtCustomType(custom: 100) == 100);
 
+assert(
+    roundtripExtNestedRec(rec: ExternalNestedRec(
+        en: ExternalEnum.one,
+        rec: ExternalRec(a: 67)
+    )) == ExternalNestedRec(
+        en: ExternalEnum.one,
+        rec: ExternalRec(a: 67)
+    )
+)
+
 // Unexpected errors are converted with the `From` impl from the crate that defines the remote error
 struct UnexpectedFailure: Error {}
 
@@ -33,3 +43,14 @@ do {
 } catch RemoteError.Unexpected(let reason) {
     assert(reason.contains("UnexpectedFailure"))
 }
+
+assert(roundtripExtRecordFromExtTypes(rec: ExternalRec(a: 42)) == ExternalRec(a: 42))
+assert(
+    roundtripExtNestedRecFromExtTypes(rec: ExternalNestedRec(
+        en: ExternalEnum.one,
+        rec: ExternalRec(a: 67)
+    )) == ExternalNestedRec(
+        en: ExternalEnum.one,
+        rec: ExternalRec(a: 67)
+    )
+)

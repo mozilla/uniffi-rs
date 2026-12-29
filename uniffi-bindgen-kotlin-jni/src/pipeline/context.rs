@@ -23,6 +23,7 @@ pub struct Context {
     pub layout_oracle: ffi_buffer::FfiBufferLayoutOracle,
     pub current_enum: Option<general::Enum>,
     pub types_used_as_error: HashSet<Type>,
+    pub types_where_rust_calls_lift_kt: HashSet<Type>,
     pub builtin_types: Option<BuiltinTypes>,
 }
 
@@ -46,6 +47,7 @@ impl Context {
 
         self.populate_fields_from_type_definitions(root)?;
         self.populate_types_used_as_error(root);
+        self.populate_types_where_rust_calls_lift_kt(root)?;
         Ok(())
     }
 
@@ -108,6 +110,33 @@ impl Context {
             }
         }
 
+        Ok(())
+    }
+
+    /// Populate the types_where_rust_calls_lift_kt set
+    ///
+    /// We need to do this for:
+    ///  * non-primitive types that are returned
+    ///  * error types that get thrown from Rust functions.
+    ///  * the inner type of boxed types
+    fn populate_types_where_rust_calls_lift_kt(&mut self, root: &general::Root) -> Result<()> {
+        root.try_visit(|callable: &general::Callable| {
+            if let Some(return_type) = &callable.return_type.ty {
+                if !self.ffi_type_oracle.lowers_to_primitive(&return_type.ty)? {
+                    self.types_where_rust_calls_lift_kt
+                        .insert(return_type.ty.clone());
+                }
+            }
+            if let Some(throws_type) = &callable.throws_type.ty {
+                self.types_where_rust_calls_lift_kt
+                    .insert(throws_type.ty.clone());
+            }
+            Ok(())
+        })?;
+        root.visit(|b: &general::BoxedType| {
+            self.types_where_rust_calls_lift_kt
+                .insert(b.inner.ty.clone());
+        });
         Ok(())
     }
 

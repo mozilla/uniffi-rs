@@ -18,6 +18,9 @@ class TestExternalTypes < Test::Unit::TestCase
     rec = Ext::ExternalRec.new(a: 42)
     result = UniffiBindgenTests.roundtrip_ext_record(rec)
     assert_equal 42, result.a
+
+    result2 = ExtTypes.roundtrip_ext_record_from_ext_types(rec)
+    assert_equal 42, result2.a
   end
 
   def test_ext_enum
@@ -96,6 +99,10 @@ class TestExternalTypes < Test::Unit::TestCase
 
     assert_equal Ext::ExternalEnum::ONE, result.en
     assert_equal 7, result.rec.a
+
+    result2 = ExtTypes.roundtrip_ext_nested_rec_from_ext_types(rec)
+    assert_equal Ext::ExternalEnum::ONE, result2.en
+    assert_equal 7, result2.rec.a
   end
 
   def test_nested_ext_rec_identity_custom

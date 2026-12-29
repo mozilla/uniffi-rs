@@ -45,7 +45,7 @@ unsafe extern "system" fn Java_{{ package.jni_symbol_name() }}_uniffi_Scaffoldin
                         Ok(v) => v,
                         Err(uniffi_err) => {
                             let uniffi_err_lowered = {{ throws_type.lower_fn_rs() }}(uniffi_env, uniffi_err)?;
-                            let uniffi_err_obj = {{ package.lift_kt_from_rust_var(throws_type) }}.call_object(
+                            let uniffi_err_obj = {{ throws_type.lift_kt_from_rust_var() }}.call_object(
                                 uniffi_env,
                                 [
                                     {%- for (var, ffi_type) in throws_type.ffi_values_rs("uniffi_err_lowered") %}

@@ -18,9 +18,9 @@ uniffi_pipeline::use_prev_node!(general::Type);
 pub struct Root {
     pub cdylib: Option<String>,
     pub packages: Vec<Package>,
-    /// The lift/lower code for these lives in the `uniffi.Uniffi` module
-    /// and is shared by all other uniffi modules.
-    pub non_user_type_definitions: Vec<TypeDefinition>,
+    /// Type definitions that live in the `uniffi` package
+    /// and are shared by other `uniffi` packages.
+    pub shared_ffi_package_type_definitions: Vec<TypeDefinition>,
 }
 
 #[derive(Debug, Clone, Node, MapNode)]
@@ -427,6 +427,7 @@ pub struct TypeNode {
     /// All other cases use [FfiType::jni_signature()]
     pub jni_signature: String,
     pub is_used_as_error: bool,
+    pub rust_calls_lift_kt: bool,
     pub ffi_types: Vec<FfiType>,
 }
 

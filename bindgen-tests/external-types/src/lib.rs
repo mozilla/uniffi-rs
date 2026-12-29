@@ -89,3 +89,17 @@ impl From<uniffi::UnexpectedUniFFICallbackError> for RemoteError {
         Self::Unexpected { reason: e.reason }
     }
 }
+
+// Most of our functions that use external types are in `bindgen-tests`.
+// Add a couple here to make sure bindings can handle functions
+// in both crates inputing/returning the external types.
+
+#[uniffi::export]
+pub fn roundtrip_ext_record_from_ext_types(rec: ExternalRec) -> ExternalRec {
+    rec
+}
+
+#[uniffi::export]
+pub fn roundtrip_ext_nested_rec_from_ext_types(rec: ExternalNestedRec) -> ExternalNestedRec {
+    rec
+}

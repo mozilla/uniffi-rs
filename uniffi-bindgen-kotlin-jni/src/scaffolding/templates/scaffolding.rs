@@ -44,11 +44,6 @@ mod uniffi_bindgen_kotlin_jni_scaffolding {
         }
     }
 
-    {%- for (package, type_node) in root.lift_kt_from_rust_types_shared() %}
-    {%- let lift_var = package.lift_kt_from_rust_var(type_node) %}
-    {% filter indent(4) %}{% include "lift_lower.rs" %}{% endfilter %}
-    {%- endfor %}
-
     {%- for package in root.packages %}
 
     /// Initialize the `uniffi` package for a Rust crate
@@ -75,10 +70,6 @@ mod uniffi_bindgen_kotlin_jni_scaffolding {
     {%- endfor %}
     {%- include "async.rs" %}
     {%- include "type_definitions.rs" %}
-    {%- for type_node in package.lift_kt_from_rust_types_local() %}
-    {%- let lift_var = package.lift_kt_from_rust_var(type_node) %}
-    {% filter indent(4) %}{% include "lift_lower.rs" %}{% endfilter %}
-    {%- endfor %}
     {%- endfor %}
 
     {%- for type_def in root.unique_type_definitions() %}
@@ -117,5 +108,15 @@ mod uniffi_bindgen_kotlin_jni_scaffolding {
     {%- when TypeDefinition::External(type_node) %}
     {# No scaffolding code needed #}
     {%- endmatch %}
+
+    {#- Stores Kotlin lift functions so that we can call it from Rust #}
+    {%- let type_node = type_def.type_node() %}
+    {%- if type_node.rust_calls_lift_kt %}
+    static {{ type_node.lift_kt_from_rust_var() }}: uniffi_jni::CachedStaticMethod = uniffi_jni::CachedStaticMethod::new(
+        c"{{ type_node.lift_fn_kt() }}",
+        c"{{ type_node.lift_fn_jni_signature() }}",
+    );
+    {%- endif %}
+
     {%- endfor %}
 }
