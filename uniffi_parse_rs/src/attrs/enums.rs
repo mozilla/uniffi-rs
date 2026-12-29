@@ -2,7 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-use syn::{Attribute, LitStr, Meta};
+use proc_macro2::Span;
+use syn::{spanned::Spanned, Attribute, LitStr, Meta};
 use uniffi_meta::EnumShape;
 
 use crate::{
@@ -21,6 +22,8 @@ pub struct EnumAttributes {
     pub non_exhaustive: bool,
     pub discr_type: Option<uniffi_meta::Type>,
     pub remote: bool,
+    /// Span of the first attribute
+    pub span: Option<Span>,
     pub utraits: UniffiTraitAttrs,
 }
 
@@ -118,6 +121,7 @@ impl EnumAttributes {
             non_exhaustive,
             discr_type,
             remote,
+            span: attrs.first().map(Spanned::span),
             utraits,
         }))
     }

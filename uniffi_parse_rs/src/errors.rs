@@ -47,7 +47,7 @@ pub enum ErrorKind {
     TraitWithoutDyn,
     #[error("Expected trait")]
     ExpectedTrait,
-    #[error("Expected remote type")]
+    #[error("Expected path to remote type declaration")]
     ExpectedRemoteType,
     #[error("Invalid custom type")]
     InvalidCustomType,
@@ -253,7 +253,7 @@ impl fmt::Display for Error {
 
 #[cfg(test)]
 mod tests {
-    use crate::{CompileEnv, Ir};
+    use crate::Ir;
 
     #[test]
     fn test_invalid_type() {
@@ -285,16 +285,9 @@ mod tests {
 
     #[test]
     fn test_invalid_use_remote_type() {
-        // `Ir::new_for_test` expects `resolve_items` to work, which is where this error comes from
-        let mut ir = Ir::new();
-        ir.add_crate_root(
-            "invalid_use_remote_type",
-            "src/test_src/invalid_use_remote_type.rs".into(),
-            CompileEnv::new_for_test(),
-        )
-        .unwrap();
+        let ir = Ir::new_for_test(&["invalid_use_remote_type"]);
         let expected = expect_test::expect_file!["./expect/invalid_use_remote_type.txt"];
-        expected.assert_eq(&format!("{:#?}", ir.resolve_items().unwrap_err()));
+        expected.assert_eq(&format!("{:#?}", ir.into_metadata_group_map().unwrap_err()));
     }
 
     #[test]
@@ -303,18 +296,11 @@ mod tests {
             "use_remote_type_path2",
             "use_remote_type_path3",
             "use_remote_type_path4",
+            "use_remote_type_path5",
         ] {
-            let mut ir = Ir::new();
-            for crate_name in ["use_remote_type_path", name] {
-                ir.add_crate_root(
-                    crate_name,
-                    format!("src/test_src/{crate_name}.rs").as_str().into(),
-                    CompileEnv::new_for_test(),
-                )
-                .unwrap();
-            }
+            let ir = Ir::new_for_test(&["use_remote_type_lib", "use_remote_type_path", name]);
             let expected = expect_test::expect_file![format!("./expect/{name}.txt")];
-            expected.assert_eq(&format!("{:#?}", ir.resolve_items().unwrap_err()));
+            expected.assert_eq(&format!("{:#?}", ir.into_metadata_group_map().unwrap_err()));
         }
     }
 }

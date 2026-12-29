@@ -1,11 +1,12 @@
-error: Expected remote type
-   ┌─ src/test_src/use_remote_type_path4.rs:2:26
+error: Expected path to remote type declaration
+   ┌─ src/test_src/use_remote_type_path4.rs:5:26
    │
- 2 │ uniffi::use_remote_type!(use_remote_type_path::UnparsedAlias);
-   │                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Expected remote type
+ 5 │ uniffi::use_remote_type!(::use_remote_type_path::UnparsedAlias);
+   │                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Expected path to remote type declaration
    │
-   ┌─ src/test_src/use_remote_type_path.rs:14:16
-   │
-14 │     pub struct UnparsedItem;
-   │                ------------ the remote type is declared here
+   ┌─ src/test_src/use_remote_type_path.rs:13:5
+   │  
+13 │ ╭     #[uniffi::remote(Object)]
+14 │ │     pub struct UnparsedItem;
+   │ ╰───────────────────────────' the remote type is declared here
 

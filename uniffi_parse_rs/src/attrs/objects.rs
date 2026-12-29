@@ -2,7 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-use syn::{Attribute, LitStr, Meta};
+use proc_macro2::Span;
+use syn::{spanned::Spanned, Attribute, LitStr, Meta};
 
 use crate::{
     attrs::{extract_docstring, find_uniffi_derive, meta_is_uniffi_export, UniffiTraitAttrs},
@@ -15,6 +16,8 @@ pub struct ObjectAttributes {
     pub name: Option<String>,
     pub docstring: Option<String>,
     pub remote: bool,
+    /// Span of the first attribute
+    pub span: Option<Span>,
     pub utraits: UniffiTraitAttrs,
 }
 
@@ -26,7 +29,10 @@ impl ObjectAttributes {
         env: &CompileEnv,
         attrs: &[Attribute],
     ) -> syn::Result<Option<Self>> {
-        let mut parsed = Self::default();
+        let mut parsed = Self {
+            span: attrs.first().map(Spanned::span),
+            ..Self::default()
+        };
 
         let Some(metas) = env.parse_attrs(attrs)? else {
             return Ok(None);
