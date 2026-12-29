@@ -244,16 +244,30 @@ impl Package {
         type_nodes.into_values()
     }
 
+    /// Local types where we need to call the Kotlin lift function from Rust
+    ///
+    /// This is the set of types returned by [`Self::lift_kt_from_rust_types`] that
+    /// contain user-defined types. They're members of this package's Scaffolding class
+    /// rather than the shared Scaffolding class, see `DESIGN.md` for details.
+    pub fn lift_kt_from_rust_types_local(&self) -> impl Iterator<Item = &TypeNode> {
+        self.lift_kt_from_rust_types()
+            .filter(|ty| ty.ty.has_user_type())
+    }
+
     /// Static Rust variable to call the Kotlin lift function from Rust
     ///
-    /// We create separate variables per package to avoid lookup errors when users generating a
-    /// subset of the packages. When a scaffolding function needs to call one of the lift functions,
-    /// it uses the one from the package where the function was defined.
+    /// For builtin types, this is shared across all packages,
+    /// for user types, this is specific to the package it's defined in.
+    /// See `DESIGN.md` for details.
     pub fn lift_kt_from_rust_var(&self, type_node: &TypeNode) -> String {
-        format!(
-            "UNIFFI_CACHED_LIFT_KT_{}_{}",
-            self.crate_name.to_uppercase(),
-            type_node.id
-        )
+        if type_node.ty.has_user_type() {
+            format!(
+                "UNIFFI_CACHED_LIFT_KT_{}_{}",
+                self.crate_name.to_uppercase(),
+                type_node.id
+            )
+        } else {
+            format!("UNIFFI_CACHED_LIFT_KT_{}", type_node.id)
+        }
     }
 }
