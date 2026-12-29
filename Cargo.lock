@@ -2190,6 +2190,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "uniffi-fixture-keywords-ruby"
+version = "0.22.0"
+dependencies = [
+ "async-trait",
+ "thiserror",
+ "uniffi",
+]
+
+[[package]]
 name = "uniffi-fixture-keywords-rust"
 version = "0.22.0"
 dependencies = [

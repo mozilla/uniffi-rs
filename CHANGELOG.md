@@ -28,6 +28,8 @@
   rather than all of them into one. In library mode each crate's module is its `module_name`.
 
 ### What's Fixed
+- Ruby: callback arguments named like Ruby keywords are now escaped consistently in generated
+  callback bodies, so the generated bindings parse correctly ([#3160](https://github.com/mozilla/uniffi-rs/issues/3160)).
 - The result of a foreign async method is now freed if Rust dropped the future before taking it.
   Previously, returned objects, buffers and errors were leaked
   ([#3155](https://github.com/mozilla/uniffi-rs/issues/3155)).
