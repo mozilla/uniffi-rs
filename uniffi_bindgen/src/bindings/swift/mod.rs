@@ -274,4 +274,18 @@ fn apply_renames(components: &mut Vec<Component<Config>>) {
             rename(&mut c.ci, &module_renames);
         }
     }
+    update_external_modules(components);
+}
+
+// Record every crate's configured `module_name` in the other components' `external_modules`, so that
+// `separate_modules_per_crate` imports the right module for an external type.
+fn update_external_modules(components: &mut [Component<Config>]) {
+    let modules = HashMap::<String, String>::from_iter(
+        components
+            .iter()
+            .map(|c| (c.ci.crate_name().to_string(), c.config.module_name())),
+    );
+    for c in components {
+        c.config.external_modules = modules.clone();
+    }
 }

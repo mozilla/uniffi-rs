@@ -18,6 +18,9 @@
 - Python: tuple-style enum and error variants now support positional patterns in `match`
   statements, for example `case MyEnum.Variant(a, b):`. The values are also available as `_0`,
   `_1`, etc. ([#2842](https://github.com/mozilla/uniffi-rs/issues/2842)).
+- Swift: the new `separate_modules_per_crate` option imports the Swift module of each external type's
+  crate, so that each crate's generated `.swift` file can be compiled into its own Swift module
+  rather than all of them into one. In library mode each crate's module is its `module_name`.
 
 ### What's Fixed
 - Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
