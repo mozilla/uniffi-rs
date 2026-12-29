@@ -199,6 +199,7 @@ object NoHandle
 {{ self.add_import("kotlinx.coroutines.suspendCancellableCoroutine") }}
 {{ self.add_import("kotlinx.coroutines.CancellableContinuation") }}
 {{ self.add_import("kotlinx.coroutines.DelicateCoroutinesApi") }}
+{{ self.add_import("kotlinx.coroutines.Dispatchers") }}
 {{ self.add_import("kotlinx.coroutines.Job") }}
 {{ self.add_import("kotlinx.coroutines.GlobalScope") }}
 {%- endif %}

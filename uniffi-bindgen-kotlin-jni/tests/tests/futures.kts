@@ -150,3 +150,16 @@ runBlocking {
     assert(invokeBoxedFutureTrait(cbi, 1.toUShort(), "Alice") == "Hello, Alice!")
     assert(invokeBoxedFutureTrait(cbi, 2.toUShort(), "Bob") == "Hello, Bob!")
 }
+
+// With `Dispatchers.Unconfined`, the Rust waker resumes the Kotlin continuation inline, so the future
+// is polled again before `wake()` returns.
+class DelayedCallbackImpl : BoxedFutureTrait {
+    override suspend fun reply(ms: UShort, who: String): String {
+        delay(ms.toLong())
+        return "Hello, $who!"
+    }
+}
+
+runBlocking(Dispatchers.Unconfined) {
+    assert(invokeBoxedFutureTrait(DelayedCallbackImpl(), 10.toUShort(), "Alice") == "Hello, Alice!")
+}

@@ -24,6 +24,13 @@ try {
 }
 
 try {
+    funcWithError(2u)
+    throw RuntimeException("Should have thrown TestException.Failure4")
+} catch (e: TestException.Failure4) {
+    assert(e.message == "MESSAGE")
+}
+
+try {
     funcWithFlatError(0u)
     throw RuntimeException("Should have thrown TestException.Failure1")
 } catch (e: TestFlatException.IoException) {

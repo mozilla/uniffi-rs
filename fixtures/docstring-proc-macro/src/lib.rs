@@ -135,4 +135,8 @@ pub fn test_comment_open() {}
 #[uniffi::export]
 pub fn test_comment_close() {}
 
+/// <docstring-backslash> reads C:\users\me, not \x41 or \N
+#[uniffi::export]
+pub fn test_backslash() {}
+
 uniffi::include_scaffolding!("docstring-proc-macro");
