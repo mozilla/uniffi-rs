@@ -61,9 +61,7 @@ struct PendingResult<FfiType> {
 impl<FfiType> Drop for PendingResult<FfiType> {
     fn drop(&mut self) {
         if let Some(result) = self.result.take() {
-            // If the Rust future is already gone, `Sender::send` holds the last reference to the
-            // channel. This then runs inside `foreign_future_complete`, which must not panic.
-            drop_catching_panic(|| (self.free)(result));
+            (self.free)(result);
         }
     }
 }
@@ -135,10 +133,13 @@ pub extern "C" fn foreign_future_complete<T: LiftReturn<UT>, UT>(
     result: ForeignFutureResult<T::ReturnType>,
 ) {
     let channel = unsafe { oneshot::Sender::from_raw(oneshot_handle as *mut ()) };
-    channel.send(PendingResult {
+    let pending = PendingResult {
         result: Some(result),
         free: free_foreign_future_result::<T, UT>,
-    });
+    };
+    // If the Rust future is already gone, `send` holds the last reference to the channel and drops
+    // the result, which can panic.
+    drop_catching_panic(|| channel.send(pending));
 }
 
 #[cfg(test)]
