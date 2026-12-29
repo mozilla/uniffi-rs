@@ -192,6 +192,7 @@ fn jni_signature(ty: &Type, nullable: bool, context: &Context) -> Result<String>
         Type::Boolean => "Z".into(),
         Type::Optional { inner_type } => jni_signature(inner_type, true, context)?,
         Type::String => "Ljava/lang/String;".into(),
+        Type::Bytes => "[B".into(),
         Type::Sequence { .. } => "Ljava/util/List;".into(),
         Type::Map { .. } => "Ljava/util/Map;".into(),
         Type::Set { .. } => "Ljava/util/Set;".into(),

@@ -66,6 +66,16 @@ pub fn roundtrip_option_string(a: Option<String>) -> Option<String> {
 }
 
 #[uniffi::export]
+pub fn roundtrip_option_bytes(a: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    a
+}
+
+#[uniffi::export]
+pub fn roundtrip_option_vec_bytes(a: Option<Vec<Vec<u8>>>) -> Option<Vec<Vec<u8>>> {
+    a
+}
+
+#[uniffi::export]
 pub fn roundtrip_option_bool(a: Option<bool>) -> Option<bool> {
     a
 }

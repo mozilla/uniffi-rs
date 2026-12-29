@@ -54,12 +54,8 @@ pub fn standard_ffi_type_mapping(ty: &Type) -> Option<Vec<FfiType>> {
             // Floats use a special-cased NaN value for None
             Type::Float32 => Some(vec![FfiType::Int32]),
             Type::Float64 => Some(vec![FfiType::Int64]),
-            // Strings/arrays can use `null` as None
+            // Strings can use `null` as None
             Type::String => Some(vec![FfiType::String]),
-            Type::Sequence { inner_type } => match &**inner_type {
-                Type::Bytes => Some(vec![FfiType::ByteArray]),
-                _ => None,
-            },
             // Interface handles use `0` as the None value.
             Type::Interface { .. } | Type::CallbackInterface { .. } => Some(vec![FfiType::Int64]),
             _ => None,

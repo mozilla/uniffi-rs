@@ -28,5 +28,11 @@ assert(roundtripOptionBool(a: true) == true);
 assert(roundtripOptionBool(a: nil) == nil);
 assert(roundtripOptionString(a: "test-string") == "test-string");
 assert(roundtripOptionString(a: nil) == nil);
+assert(roundtripOptionBytes(a: Data([1, 2, 3])) == Data([1, 2, 3]));
+assert(roundtripOptionBytes(a: Data()) == Data());
+assert(roundtripOptionBytes(a: nil) == nil);
+assert(roundtripOptionVecBytes(a: [Data([1, 2]), Data()]) == [Data([1, 2]), Data()]);
+assert(roundtripOptionVecBytes(a: []) == []);
+assert(roundtripOptionVecBytes(a: nil) == nil);
 assert(roundtripOptionRec(a: OptionsRec(a: 67)) == OptionsRec(a: 67))
 assert(roundtripOptionRec(a: nil) == nil);

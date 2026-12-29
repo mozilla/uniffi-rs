@@ -108,6 +108,9 @@
 - Python: exporting a function named after a Python builtin, such as `len`, `print` or `bytes`, no longer
   breaks the generated code, which called the exported function instead of the builtin
   ([#3159](https://github.com/mozilla/uniffi-rs/issues/3159)).
+- `uniffi-bindgen-kotlin-jni`: returning `Option<Vec<u8>>` no longer aborts with
+  "Static method not found".
+- `uniffi-bindgen-kotlin-jni`: `Option<Vec<Vec<u8>>>` arguments, returns and fields now compile.
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 
