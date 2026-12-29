@@ -28,6 +28,9 @@
   rather than all of them into one. In library mode each crate's module is its `module_name`.
 
 ### What's Fixed
+- The result of a foreign async method is now freed if Rust dropped the future before taking it.
+  Previously, returned objects, buffers and errors were leaked
+  ([#3155](https://github.com/mozilla/uniffi-rs/issues/3155)).
 - Async methods of a foreign-implemented trait or callback interface that return trait
   objects, such as `Arc<dyn MyTrait>`, now compile. Previously the build failed with a lifetime
   error ([#3023](https://github.com/mozilla/uniffi-rs/issues/3023)).
