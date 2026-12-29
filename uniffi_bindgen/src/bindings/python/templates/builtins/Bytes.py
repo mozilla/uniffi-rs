@@ -15,5 +15,6 @@ class {{ type_node.ffi_converter_name }}(_UniffiConverterRustBuffer):
 
     @staticmethod
     def write(value, buf):
+        value = bytes(value)
         buf.write_i32(len(value))
         buf.write(value)

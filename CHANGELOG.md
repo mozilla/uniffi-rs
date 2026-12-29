@@ -50,6 +50,8 @@
   duplicated when the generated code already imports the same name. In Kotlin, a duplicate import,
   such as `java.nio.ByteBuffer`, failed to compile
   ([#2807](https://github.com/mozilla/uniffi-rs/issues/2807)).
+- Python: `Vec<u8>` arguments and fields accept any bytes-like object again, such as a `bytearray` or
+  a `memoryview`. Since v0.32.0, these raised `ctypes.ArgumentError`.
 - Builtin traits (`#[uniffi::export(Debug, Display, Eq, Hash, Ord)]`) can now be exported on a
   record, enum or object renamed with `#[uniffi(name = "...")]`. As with impl blocks, pass the new
   name to the export too: `#[uniffi::export(Debug, name = "RenamedObject")]`
