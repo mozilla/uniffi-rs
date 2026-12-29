@@ -1,4 +1,6 @@
 {%- let type_name = en.name_kt() %}
+{#- `final`, otherwise Kotlin generates its own versions for the `data class` variants #}
+{%- let override_kt = "final override" %}
 
 {%- match en.kotlin_kind %}
 {#
@@ -6,6 +8,8 @@
 // but is a little nicer for consumers than its `sealed class` enum pattern.
 // So, we switch here, using `enum class` for enums with no associated data
 // and `sealed class` for the general case.
+//
+// `enum class` only gets `toString`, since `kotlin.Enum` makes the other trait methods final.
 #}
 {%- when KotlinEnumKind::EnumClass { discr_type: None } %}
 enum class {{ type_name }} {
@@ -15,6 +19,9 @@ enum class {{ type_name }} {
 
     {%- let methods = en.methods %}
     {% filter indent(4) %}{% include "Methods.kt" %}{% endfilter %}
+
+    {%- let uniffi_trait_methods = en.uniffi_trait_methods %}
+    {% filter indent(4) %}{% include "ToString.kt" %}{% endfilter %}
 
     companion object
 }
@@ -27,6 +34,9 @@ enum class {{ type_name }}(val value: {{ en.discr_type.type_kt }}) {
 
     {%- let methods = en.methods %}
     {% filter indent(4) %}{% include "Methods.kt" %}{% endfilter %}
+
+    {%- let uniffi_trait_methods = en.uniffi_trait_methods %}
+    {% filter indent(4) %}{% include "ToString.kt" %}{% endfilter %}
 
     companion object
 }

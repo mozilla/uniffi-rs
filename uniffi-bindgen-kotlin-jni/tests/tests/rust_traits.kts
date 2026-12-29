@@ -19,3 +19,10 @@ assert(RustTraitTest(1, 2) <= RustTraitTest(1, 3)
 // The Rust code only uses `a` for the hash
 assert(RustTraitTest(1, 2).hashCode() == RustTraitTest(1, 3).hashCode())
 assert(RustTraitTest(2, 2).hashCode() != RustTraitTest(1, 2).hashCode())
+
+// Enums use the Rust impls too, including the variants that are data classes
+assert(RustTraitTestEnum.Data(1, 2).toString() == "display-test-string")
+assert(RustTraitTestEnum.Data(1, 2) == RustTraitTestEnum.Data(1, 3))
+assert(RustTraitTestEnum.Data(1, 2) != RustTraitTestEnum.Data(2, 2))
+assert(RustTraitTestEnum.Data(1, 2).hashCode() == RustTraitTestEnum.Data(1, 3).hashCode())
+assert(RustTraitTestFlatEnum.ONE.toString() == "display-test-string")

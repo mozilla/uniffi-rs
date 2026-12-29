@@ -1,16 +1,9 @@
-{%- if let Some(to_string) = uniffi_trait_methods.to_string() %}
-{%- let callable = to_string.callable %}
-{%- let jni_method_name = to_string.jni_method_name %}
-// The local Rust `Display`/`Debug` implementation.
-override fun toString(): String {
-    {% filter indent(4) %}{% include "CallableBody.kt" %}{% endfilter %}
-}
-{%- endif %}
+{%- include "ToString.kt" %}
 {%- if let Some(eq) = uniffi_trait_methods.eq_eq %}
 {%- let callable = eq.callable %}
 {%- let jni_method_name = eq.jni_method_name %}
 // The local Rust `Eq` implementation - only `eq` is used.
-override fun equals(other: Any?): Boolean {
+{{ override_kt }} fun equals(other: Any?): Boolean {
     if (other !is {{ type_name }}) return false
     {% filter indent(4) %}{% include "CallableBody.kt" %}{% endfilter %}
 }
@@ -22,7 +15,7 @@ override fun equals(other: Any?): Boolean {
 fun uniffiHashHash(): ULong {
     {% filter indent(4) %}{% include "CallableBody.kt" %}{% endfilter %}
 }
-override fun hashCode(): Int {
+{{ override_kt }} fun hashCode(): Int {
     return uniffiHashHash().toInt()
 }
 {%- endif %}

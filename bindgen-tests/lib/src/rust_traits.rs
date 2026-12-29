@@ -75,3 +75,41 @@ impl fmt::Debug for RustTraitTest2 {
         write!(f, "debug-test-string")
     }
 }
+
+#[derive(Eq, uniffi::Enum)]
+#[uniffi::export(Display, Eq, Hash)]
+pub enum RustTraitTestEnum {
+    Data { a: i32, b: i32 },
+}
+
+impl fmt::Display for RustTraitTestEnum {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
+        write!(f, "display-test-string")
+    }
+}
+
+impl Hash for RustTraitTestEnum {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        let Self::Data { a, .. } = self;
+        a.hash(state);
+    }
+}
+
+impl PartialEq<RustTraitTestEnum> for RustTraitTestEnum {
+    fn eq(&self, other: &RustTraitTestEnum) -> bool {
+        let (Self::Data { a, .. }, Self::Data { a: other_a, .. }) = (self, other);
+        a == other_a
+    }
+}
+
+#[derive(uniffi::Enum)]
+#[uniffi::export(Display)]
+pub enum RustTraitTestFlatEnum {
+    One,
+}
+
+impl fmt::Display for RustTraitTestFlatEnum {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
+        write!(f, "display-test-string")
+    }
+}
