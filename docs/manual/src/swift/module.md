@@ -27,3 +27,24 @@ other Swift code or used from the Swift command-line REPL.
 If you are creating an XCFramework with this code, make sure to rename the modulemap file
 to `module.modulemap`, the default value expected by Clang and XCFrameworks for exposing
 the C FFI library to Swift.
+
+## Projects with several crates
+
+By default, UniFFI expects all generated `.swift` files to be compiled together in a single module.
+
+### One module per crate
+
+If your build system compiles the `.swift` file for each crate into its own module instead, set
+`separate_modules_per_crate` in the `uniffi.toml` of each crate:
+
+```toml
+[bindings.swift]
+separate_modules_per_crate = true
+```
+
+The generated code then imports the Swift module of each crate whose types it uses. The name of
+that module is the crate's configured `module_name`.
+
+Build the modules in dependency order, so that the modules a crate imports are already there when
+it's compiled. Each compile must also see the FFI module of every crate it imports, for example
+through one `.modulemap` file that declares every crate's FFI module.

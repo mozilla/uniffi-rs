@@ -130,6 +130,14 @@ class TestErrorTypes(unittest.TestCase):
         self.assertEqual(str(cm.exception), "1")
         self.assertEqual(repr(cm.exception), "TupleError.Value(1)")
 
+        # fields whose Python type is a subscripted generic
+        with self.assertRaises(TupleError.Missing) as cm:
+            oops_tuple(2)
+        self.assertEqual(cm.exception[0], ["a.txt"])
+        self.assertIsNone(cm.exception[1])
+        with self.assertRaises(TypeError):
+            get_tuple(TupleError.Value("not a number"))
+
         # custom error type
         with self.assertRaises(TupleError) as cm:
             oops_custom(1)

@@ -67,7 +67,7 @@ fn main() -> Result<()> {
             uniffi_bindgen_kotlin_jni::test_util::build_jar(
                 &temp_dir,
                 "benchmarks.jar",
-                "org/mozilla/**/*.kt",
+                &["org/mozilla/**/*.kt"],
             );
             uniffi_bindgen_kotlin_jni::test_util::run_script(
                 &temp_dir,

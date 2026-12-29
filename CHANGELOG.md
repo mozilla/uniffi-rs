@@ -12,24 +12,38 @@
 [All changes in [[UnreleasedUniFFIVersion]]](https://github.com/mozilla/uniffi-rs/compare/v0.33.0...HEAD).
 
 ### What's New
+- Kotlin: async callback interface methods now launch on `Dispatchers.Unconfined` instead of
+  `Dispatchers.Default` for both JNA and JNI bindings. The callback runs inline on the thread
+  polling the Rust future until its first suspension, so code before the first suspension can run
+  on the caller's or UI thread and can re-enter Rust synchronously
+  ([#3125](https://github.com/mozilla/uniffi-rs/pull/3125)).
 - Swift: the new `generate_codable_types` option makes selected records and enums
   conform to `Codable` without enabling `generate_codable_conformance` for every type. Records and
   enums they reference must be listed too.
 - Python: tuple-style enum and error variants now support positional patterns in `match`
   statements, for example `case MyEnum.Variant(a, b):`. The values are also available as `_0`,
   `_1`, etc. ([#2842](https://github.com/mozilla/uniffi-rs/issues/2842)).
+- Swift: the new `separate_modules_per_crate` option imports the Swift module of each external type's
+  crate, so that each crate's generated `.swift` file can be compiled into its own Swift module
+  rather than all of them into one. In library mode each crate's module is its `module_name`.
 
 ### What's Fixed
+- The result of a foreign async method is now freed if Rust dropped the future before taking it.
+  Previously, returned objects, buffers and errors were leaked
+  ([#3155](https://github.com/mozilla/uniffi-rs/issues/3155)).
+- Async methods of a foreign-implemented trait or callback interface that return trait
+  objects, such as `Arc<dyn MyTrait>`, now compile. Previously the build failed with a lifetime
+  error ([#3023](https://github.com/mozilla/uniffi-rs/issues/3023)).
+- Python: backslashes in doc comments are now escaped in the generated docstrings. Previously a
+  doc comment containing something like `C:\users` made the generated module fail to import with a
+  `SyntaxError` ([#3152](https://github.com/mozilla/uniffi-rs/issues/3152)).
+- Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
+  BSD archives over 4 GiB (`__.SYMDEF_64`), or that have no index at all, by checking every object
+  member. Previously it reported that no UniFFI metadata was found.
 - Generating from source (`src:`) now enables the features that enabled features turn on, like
   `net = ["http"]` with `default = ["net"]`, including `dep/feature` entries. `src:my_app` also
   finds the features of package `my-app`. Previously items behind those features were silently
   left out of the bindings ([#3157](https://github.com/mozilla/uniffi-rs/issues/3157)).
-- Async methods of a foreign-implemented trait or callback interface that return trait
-  objects, such as `Arc<dyn MyTrait>`, now compile. Previously the build failed with a lifetime
-  error ([#3023](https://github.com/mozilla/uniffi-rs/issues/3023)).
-- Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
-  BSD archives over 4 GiB (`__.SYMDEF_64`), or that have no index at all, by checking every object
-  member. Previously it reported that no UniFFI metadata was found.
 - `UniffiForeignPointerCell::set` is now `unsafe` and requires `T: Sync`. The generated callback
   interface init functions (`uniffi_<namespace>_fn_init_callback_vtable_<name>`) are now
   `unsafe extern "C"` too. Their C ABI is unchanged, but Rust code that calls them needs an
@@ -54,6 +68,8 @@
   duplicated when the generated code already imports the same name. In Kotlin, a duplicate import,
   such as `java.nio.ByteBuffer`, failed to compile
   ([#2807](https://github.com/mozilla/uniffi-rs/issues/2807)).
+- Python: `Vec<u8>` arguments and fields accept any bytes-like object again, such as a `bytearray` or
+  a `memoryview`. Since v0.32.0, these raised `ctypes.ArgumentError`.
 - Builtin traits (`#[uniffi::export(Debug, Display, Eq, Hash, Ord)]`) can now be exported on a
   record, enum or object renamed with `#[uniffi(name = "...")]`. As with impl blocks, pass the new
   name to the export too: `#[uniffi::export(Debug, name = "RenamedObject")]`
@@ -72,6 +88,9 @@
   character, `$` in Kotlin or `#{` in Ruby gave a wrong value or code that didn't compile. This also
   means that an escape sequence in a UDL default, like `"a\nb"`, is no longer interpreted by the
   foreign language ([#3148](https://github.com/mozilla/uniffi-rs/issues/3148)).
+- Python: Fixed `TypeError` when constructing an error value for an error with a tuple-style variant
+  that has a `Vec`, `Option` or `HashMap` field
+  ([#3151](https://github.com/mozilla/uniffi-rs/issues/3151)).
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 
