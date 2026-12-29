@@ -4,14 +4,14 @@ const UNIFFI_RUST_FUTURE_COMPLETE: i32 = 2;
 
 /// Stores a future and scheduler for a Kotlin -> Rust call
 struct UniffiRustFuture<T> {
-    scheduler: ::std::sync::Mutex<uniffi::Scheduler<UniffiRustFutureContinutation>>,
+    scheduler: uniffi::Scheduler<UniffiRustFutureContinutation>,
     future: ::std::sync::Mutex<::std::pin::Pin<::std::boxed::Box<dyn std::future::Future<Output = T> + ::std::marker::Send>>>,
 }
 
 impl<T> UniffiRustFuture<T> {
     fn new(future: impl ::std::future::Future<Output = T> + std::marker::Send + 'static) -> ::std::sync::Arc<Self> {
         ::std::sync::Arc::new(Self {
-            scheduler: ::std::sync::Mutex::new(uniffi::Scheduler::new()),
+            scheduler: uniffi::Scheduler::new(),
             future: ::std::sync::Mutex::new(::std::boxed::Box::pin(future)),
         })
     }
@@ -23,11 +23,11 @@ impl<T> UniffiRustFuture<T> {
 
 impl<T> ::std::task::Wake for UniffiRustFuture<T> {
     fn wake(self: ::std::sync::Arc<Self>) {
-        self.scheduler.lock().unwrap().wake();
+        self.scheduler.wake();
     }
 
     fn wake_by_ref(self: &::std::sync::Arc<Self>) {
-        self.scheduler.lock().unwrap().wake();
+        self.scheduler.wake();
     }
 }
 
