@@ -20,16 +20,16 @@ class {{ type_name }}:  # type: ignore
         {{ variant.docstring|docstring(8) -}}
 
         def __repr__(self):
-            return "{{ type_name }}.{{ variant_type_name }}({})".format(repr(str(self)))
+            return "{{ type_name }}.{{ variant_type_name }}({})".format(_uniffi_builtins.repr(_uniffi_builtins.str(self)))
     {%- else %}
     class {{ variant_type_name }}(_UniffiTemp{{ type_name }}):
         {{ variant.docstring|docstring(8) -}}
 
     {%-     if variant.has_unnamed_fields() %}
         def __init__(self, *values):
-            if len(values) != {{ variant.fields.len() }}:
-                raise TypeError(f"Expected {{ variant.fields.len() }} arguments, found {len(values)}")
-            super().__init__(", ".join(map(repr, values)))
+            if _uniffi_builtins.len(values) != {{ variant.fields.len() }}:
+                raise TypeError(f"Expected {{ variant.fields.len() }} arguments, found {_uniffi_builtins.len(values)}")
+            super().__init__(", ".join(_uniffi_builtins.map(_uniffi_builtins.repr, values)))
             self._values = values
 
         def __getitem__(self, index):
@@ -61,7 +61,7 @@ class {{ type_name }}:  # type: ignore
     {%-     endif %}
 
         def __repr__(self):
-            return "{{ type_name }}.{{ variant_type_name }}({})".format(str(self))
+            return "{{ type_name }}.{{ variant_type_name }}({})".format(_uniffi_builtins.str(self))
 
     {%-     for meth in e.methods -%}
     {%-     let callable = meth.callable %}
@@ -104,7 +104,7 @@ class {{ e.self_type.ffi_converter_name }}(_UniffiConverterRustBuffer):
         pass
         {%- else %}
         {%- for variant in e.variants %}
-        if isinstance(value, {{ type_name }}.{{ variant.name }}):
+        if _uniffi_builtins.isinstance(value, {{ type_name }}.{{ variant.name }}):
             {%- for field in variant.fields %}
             {%-     if variant.has_unnamed_fields() %}
             {{ field.ty.ffi_converter_name }}.check_lower(value._values[{{ loop.index0 }}])
@@ -119,7 +119,7 @@ class {{ e.self_type.ffi_converter_name }}(_UniffiConverterRustBuffer):
     @staticmethod
     def write(value, buf):
         {%- for variant in e.variants %}
-        if isinstance(value, {{ type_name }}.{{ variant.name }}):
+        if _uniffi_builtins.isinstance(value, {{ type_name }}.{{ variant.name }}):
             buf.write_i32({{ loop.index }})
             {%- for field in variant.fields %}
             {%-     if variant.has_unnamed_fields() %}

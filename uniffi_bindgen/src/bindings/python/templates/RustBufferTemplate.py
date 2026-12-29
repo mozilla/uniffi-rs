@@ -94,23 +94,23 @@ class _UniffiFfiConverterByRefBytes:
 
     @staticmethod
     def check_lower(value):
-        if not isinstance(value, (bytes, bytearray)):
-            raise TypeError("a bytes or bytearray object is required, not {!r}".format(type(value).__name__))
+        if not _uniffi_builtins.isinstance(value, (_uniffi_builtins.bytes, _uniffi_builtins.bytearray)):
+            raise TypeError("a bytes or bytearray object is required, not {!r}".format(_uniffi_builtins.type(value).__name__))
 
     @staticmethod
     def lower(value):
         fb = _UniffiForeignBytes()
-        if len(value) == 0:
+        if _uniffi_builtins.len(value) == 0:
             fb.len = 0
             fb.data = None
-        elif isinstance(value, bytearray):
+        elif _uniffi_builtins.isinstance(value, _uniffi_builtins.bytearray):
             # Zero-copy view into the bytearray's buffer; Rust only reads it.
-            arr = (ctypes.c_char * len(value)).from_buffer(value)
-            fb.len = len(value)
+            arr = (ctypes.c_char * _uniffi_builtins.len(value)).from_buffer(value)
+            fb.len = _uniffi_builtins.len(value)
             fb.data = ctypes.cast(arr, ctypes.POINTER(ctypes.c_char))
         else:
             # `bytes` is immutable; its internal buffer is stable for its lifetime.
-            fb.len = len(value)
+            fb.len = _uniffi_builtins.len(value)
             fb.data = ctypes.cast(ctypes.c_char_p(value), ctypes.POINTER(ctypes.c_char))
         return fb
 
@@ -142,20 +142,20 @@ class _UniffiFfiConverterByMutRefBytes:
     @staticmethod
     def check_lower(value):
         # `from_buffer` requires a writable buffer; `bytes` is immutable.
-        if not isinstance(value, bytearray):
-            raise TypeError("a bytearray object is required, not {!r}".format(type(value).__name__))
+        if not _uniffi_builtins.isinstance(value, _uniffi_builtins.bytearray):
+            raise TypeError("a bytearray object is required, not {!r}".format(_uniffi_builtins.type(value).__name__))
 
     @staticmethod
     def lower(value):
         fb = _UniffiForeignBytes()
-        if len(value) == 0:
+        if _uniffi_builtins.len(value) == 0:
             fb.len = 0
             fb.data = None
         else:
             # Shares memory with `value`; writes through this pointer mutate the
             # caller's bytearray in place. `value` is alive for the whole call.
-            arr = (ctypes.c_char * len(value)).from_buffer(value)
-            fb.len = len(value)
+            arr = (ctypes.c_char * _uniffi_builtins.len(value)).from_buffer(value)
+            fb.len = _uniffi_builtins.len(value)
             fb.data = ctypes.cast(arr, ctypes.POINTER(ctypes.c_char))
         return fb
 
@@ -267,7 +267,7 @@ class _UniffiRustBufferBuilder:
                 ctypes.memmove(ctypes.addressof(self.rbuf.data.contents) + self.rbuf.len, packed, size)
     
     def write(self, value):
-        length = len(value)
+        length = _uniffi_builtins.len(value)
         with self._reserve(length):
             if length > 0:
                 ctypes.memmove(ctypes.addressof(self.rbuf.data.contents) + self.rbuf.len, value, length)

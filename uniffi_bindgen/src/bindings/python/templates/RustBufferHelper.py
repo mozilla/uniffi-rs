@@ -14,9 +14,9 @@ class _UniffiConverterPrimitiveInt(_UniffiConverterPrimitive):
         try:
             value = value.__index__()
         except Exception:
-            raise TypeError("'{}' object cannot be interpreted as an integer".format(type(value).__name__))
-        if not isinstance(value, int):
-            raise TypeError("__index__ returned non-int (type {})".format(type(value).__name__))
+            raise TypeError("'{}' object cannot be interpreted as an integer".format(_uniffi_builtins.type(value).__name__))
+        if not _uniffi_builtins.isinstance(value, _uniffi_builtins.int):
+            raise TypeError("__index__ returned non-int (type {})".format(_uniffi_builtins.type(value).__name__))
         if not cls.VALUE_MIN <= value < cls.VALUE_MAX:
             raise ValueError("{} requires {} <= value < {}".format(cls.CLASS_NAME, cls.VALUE_MIN, cls.VALUE_MAX))
 
@@ -26,9 +26,9 @@ class _UniffiConverterPrimitiveFloat(_UniffiConverterPrimitive):
         try:
             value = value.__float__()
         except Exception:
-            raise TypeError("must be real number, not {}".format(type(value).__name__))
-        if not isinstance(value, float):
-            raise TypeError("__float__ returned non-float (type {})".format(type(value).__name__))
+            raise TypeError("must be real number, not {}".format(_uniffi_builtins.type(value).__name__))
+        if not _uniffi_builtins.isinstance(value, _uniffi_builtins.float):
+            raise TypeError("__float__ returned non-float (type {})".format(_uniffi_builtins.type(value).__name__))
 
 # Helper class for wrapper types that will always go through a _UniffiRustBuffer.
 # Classes should inherit from this and implement the `read` and `write` static methods.

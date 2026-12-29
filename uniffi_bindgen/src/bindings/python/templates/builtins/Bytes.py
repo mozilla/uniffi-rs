@@ -9,12 +9,12 @@ class {{ type_node.ffi_converter_name }}(_UniffiConverterRustBuffer):
     @staticmethod
     def check_lower(value):
         try:
-            memoryview(value)
+            _uniffi_builtins.memoryview(value)
         except TypeError:
-            raise TypeError("a bytes-like object is required, not {!r}".format(type(value).__name__))
+            raise TypeError("a bytes-like object is required, not {!r}".format(_uniffi_builtins.type(value).__name__))
 
     @staticmethod
     def write(value, buf):
-        value = bytes(value)
-        buf.write_i32(len(value))
+        value = _uniffi_builtins.bytes(value)
+        buf.write_i32(_uniffi_builtins.len(value))
         buf.write(value)
