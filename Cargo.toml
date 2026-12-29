@@ -38,6 +38,7 @@ members = [
   "bindgen-tests/kotlin/keywords",
   "bindgen-tests/python",
   "bindgen-tests/ruby",
+  "bindgen-tests/ruby/keywords",
   "bindgen-tests/swift",
   "bindgen-tests/swift/keywords",
   "bindgen-tests/swift/callbacks-omit-labels",
