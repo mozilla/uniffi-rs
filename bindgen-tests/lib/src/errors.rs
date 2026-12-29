@@ -13,6 +13,8 @@ pub enum TestError {
     Failure2 { data: String },
     #[error("Failure3(code={0})")]
     Failure3(u32),
+    #[error("Failure4(message={message})")]
+    Failure4 { message: String },
 }
 
 /// Flat error enum
@@ -48,6 +50,9 @@ pub fn func_with_error(input: u32) -> Result<(), TestError> {
         0 => Err(TestError::Failure1),
         1 => Err(TestError::Failure2 {
             data: "DATA".to_string(),
+        }),
+        2 => Err(TestError::Failure4 {
+            message: "MESSAGE".to_string(),
         }),
         n if n < 100 => Err(TestError::Failure3(n)),
         _ => Ok(()),
