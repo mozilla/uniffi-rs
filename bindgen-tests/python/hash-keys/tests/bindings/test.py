@@ -82,6 +82,8 @@ class TestRecordKeys(unittest.TestCase):
         point = Point(x=1, y=2)
         with self.assertRaises(FrozenInstanceError):
             point.x = 3
+        with self.assertRaises(FrozenInstanceError):
+            del point.x
         self.assertEqual(point, Point(x=1, y=2))
 
     def test_mutable_record_is_mutable_and_unhashable(self):
@@ -147,9 +149,13 @@ class TestEnumKeys(unittest.TestCase):
         named = Shape.NAMED(center=Point(x=1, y=2), radius=3)
         with self.assertRaises(FrozenInstanceError):
             named.radius = 4
+        with self.assertRaises(FrozenInstanceError):
+            del named.radius
         tuple_variant = Shape.TUPLE(Point(x=1, y=2), 3)
         with self.assertRaises(FrozenInstanceError):
             tuple_variant._values = ()
+        with self.assertRaises(FrozenInstanceError):
+            del tuple_variant._values
 
     def test_mutable_enum_is_mutable_and_unhashable(self):
         value = MutableShape.TUPLE(1)
@@ -171,9 +177,15 @@ class TestEnumKeys(unittest.TestCase):
         self.assertIsInstance(hash(error), int)
         with self.assertRaises(FrozenInstanceError):
             error.key = "other"
+        with self.assertRaises(FrozenInstanceError):
+            del error.key
         tuple_error = FrozenKeyError.Tuple("message")
+        self.assertEqual(tuple_error._0, "message")
+        self.assertEqual(repr(tuple_error), "FrozenKeyError.Tuple('message')")
         with self.assertRaises(FrozenInstanceError):
             tuple_error._values = ()
+        with self.assertRaises(FrozenInstanceError):
+            del tuple_error._values
 
     def test_frozen_enum_defaults(self):
         value = ShapeWithDefaults.NAMED()
@@ -205,6 +217,10 @@ class TestExportedHashFunction(unittest.TestCase):
     def test_hash_function(self):
         self.assertEqual(keys.hash(), "not the builtin")
 
+    def test_other_shadowing_functions(self):
+        for name in ["isinstance", "len", "map", "property", "repr", "str", "type"]:
+            self.assertEqual(getattr(keys, name)(), "not the builtin")
+
 
 class TestObjectNameShadowing(unittest.TestCase):
     def test_frozen_record_field_named_object(self):
@@ -220,6 +236,9 @@ class TestObjectNameShadowing(unittest.TestCase):
         self.assertEqual(ObjectField(object=8).object, 8)
         self.assertEqual(ObjectShape.NAMED(object=9).object, 9)
         self.assertEqual(ObjectShape.TUPLE(1)[0], 1)
+        self.assertEqual(ObjectShape.TUPLE(1)._0, 1)
+        with self.assertRaises(TypeError):
+            ObjectShape.TUPLE()
         error = FrozenObjectError.Named(object="shadowed")
         self.assertEqual(error.object, "shadowed")
 

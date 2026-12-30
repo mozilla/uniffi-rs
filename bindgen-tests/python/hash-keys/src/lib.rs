@@ -161,6 +161,41 @@ pub fn object() -> String {
 }
 
 #[uniffi::export]
+pub fn isinstance() -> String {
+    "not the builtin".to_string()
+}
+
+#[uniffi::export]
+pub fn len() -> String {
+    "not the builtin".to_string()
+}
+
+#[uniffi::export]
+pub fn map() -> String {
+    "not the builtin".to_string()
+}
+
+#[uniffi::export]
+pub fn property() -> String {
+    "not the builtin".to_string()
+}
+
+#[uniffi::export]
+pub fn repr() -> String {
+    "not the builtin".to_string()
+}
+
+#[uniffi::export]
+pub fn str() -> String {
+    "not the builtin".to_string()
+}
+
+#[uniffi::export]
+pub fn r#type() -> String {
+    "not the builtin".to_string()
+}
+
+#[uniffi::export]
 pub fn point_labels() -> HashMap<Point, String> {
     HashMap::from([(Point { x: 1, y: 2 }, "start".to_string())])
 }

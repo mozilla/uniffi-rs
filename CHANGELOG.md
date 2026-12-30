@@ -87,6 +87,9 @@
 - Python: Fixed `TypeError` when constructing an error value for an error with a tuple-style variant
   that has a `Vec`, `Option` or `HashMap` field
   ([#3151](https://github.com/mozilla/uniffi-rs/issues/3151)).
+- Python: exporting a function named after a Python builtin, such as `len`, `print` or `bytes`, no longer
+  breaks the generated code, which called the exported function instead of the builtin
+  ([#3159](https://github.com/mozilla/uniffi-rs/issues/3159)).
 - Python: records and enums with fields can now be listed in `bindings.python.frozen` to
   generate frozen, hashable values for use as `HashMap` keys and `HashSet` members. Mutable
   generated values remain unhashable by default

@@ -16,7 +16,7 @@ class {{ rec.self_type.type_name }}:
         {%- when None %}
         {%- if rec.frozen %}
         self.{{ field.name }}: {{ field.type_annotation }}
-        _uniffi_object_setattr(self, "{{ field.name }}", {{ field.name }})
+        _uniffi_builtins.object.__setattr__(self, "{{ field.name }}", {{ field.name }})
         {%- else %}
         self.{{ field.name }} = {{ field.name }}
         {%- endif %}
@@ -24,7 +24,7 @@ class {{ rec.self_type.type_name }}:
         {%- if default.is_arg_literal() %}
         {%- if rec.frozen %}
         self.{{ field.name }}: {{ field.type_annotation }}
-        _uniffi_object_setattr(self, "{{ field.name }}", {{ field.name }})
+        _uniffi_builtins.object.__setattr__(self, "{{ field.name }}", {{ field.name }})
         {%- else %}
         self.{{ field.name }} = {{ field.name }}
         {%- endif %}
@@ -34,13 +34,13 @@ class {{ rec.self_type.type_name }}:
         {%- endif %}
         if {{ field.name }} is {{ default.arg_literal }}:
             {%- if rec.frozen %}
-            _uniffi_object_setattr(self, "{{ field.name }}", {{ default.py_default }})
+            _uniffi_builtins.object.__setattr__(self, "{{ field.name }}", {{ default.py_default }})
             {%- else %}
             self.{{ field.name }} = {{ default.py_default }}
             {%- endif %}
         else:
             {%- if rec.frozen %}
-            _uniffi_object_setattr(self, "{{ field.name }}", {{ field.name }})
+            _uniffi_builtins.object.__setattr__(self, "{{ field.name }}", {{ field.name }})
             {%- else %}
             self.{{ field.name }} = {{ field.name }}
             {%- endif %}
@@ -73,7 +73,7 @@ class {{ rec.self_type.type_name }}:
     {%- if uniffi_trait_methods.eq_eq.is_none() %}
     def __eq__(self, other):
         {%- if rec.frozen %}
-        if not isinstance(other, {{ rec.self_type.type_name }}):
+        if not _uniffi_builtins.isinstance(other, {{ rec.self_type.type_name }}):
             return NotImplemented
         {%- endif %}
         {%- for field in rec.fields %}
@@ -85,10 +85,13 @@ class {{ rec.self_type.type_name }}:
     {%- if rec.frozen && uniffi_trait_methods.hash_hash.is_none() %}
 
     def __hash__(self):
-        {#- Not `hash()`, which an exported function could shadow. #}
-        return ({% for field in rec.fields %}self.{{ field.name }}, {% endfor %}).__hash__()
+        return _uniffi_builtins.hash(({% for field in rec.fields %}self.{{ field.name }}, {% endfor %}))
     {%- endif %}
     {%- endif %}
+
+{% if rec.frozen %}
+_uniffi_patch_frozen_dataclass({{ rec.self_type.type_name }})
+{% endif %}
 
 class {{ rec.self_type.ffi_converter_name }}(_UniffiConverterRustBuffer):
     @staticmethod

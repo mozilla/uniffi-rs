@@ -6,7 +6,7 @@ class {{ seq.self_type.ffi_converter_name}}(_UniffiConverterRustBuffer):
 
     @classmethod
     def write(cls, value, buf):
-        items = len(value)
+        items = _uniffi_builtins.len(value)
         buf.write_i32(items)
         for item in value:
             {{ seq.inner.ffi_converter_name }}.write(item, buf)
@@ -18,5 +18,5 @@ class {{ seq.self_type.ffi_converter_name}}(_UniffiConverterRustBuffer):
             raise InternalError("Unexpected negative sequence length")
 
         return [
-            {{ seq.inner.ffi_converter_name }}.read(buf) for i in range(count)
+            {{ seq.inner.ffi_converter_name }}.read(buf) for i in _uniffi_builtins.range(count)
         ]

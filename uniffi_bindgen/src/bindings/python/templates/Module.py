@@ -15,7 +15,8 @@
 # helpers directly inline like we're doing here.
 
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, FrozenInstanceError as _uniffi_FrozenInstanceError
+import builtins as _uniffi_builtins
 {%- for import in imports %}
 {{ import|import_statement }}
 {%- endfor %}
@@ -23,9 +24,6 @@ from dataclasses import dataclass
 
 # Used for default argument values
 _DEFAULT = object() # type: typing.Any
-
-_uniffi_object_type = object
-_uniffi_object_setattr = object.__setattr__
 
 {% include "RustBufferTemplate.py" %}
 {% include "Helpers.py" %}

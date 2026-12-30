@@ -32,7 +32,7 @@ class {{ int.name }}({{ int.base_classes|join(", ") }}):
 
     def __del__(self):
         # In case of partial initialization of instances.
-        handle = getattr(self, "_handle", None)
+        handle = _uniffi_builtins.getattr(self, "_handle", None)
         if handle is not None:
             _uniffi_rust_call(_UniffiLib.{{ int.ffi_func_free.0 }}, handle)
 
@@ -91,13 +91,13 @@ class {{ ffi_converter_name }}__as_error(_UniffiConverterRustBuffer):
 {# simple case: the interface can only be implemented in Rust #}
 class {{ ffi_converter_name }}:
     @staticmethod
-    def lift(value: int) -> {{ int.name }}:
+    def lift(value: _uniffi_builtins.int) -> {{ int.name }}:
         return {{ int.name }}._uniffi_make_instance(value)
 
     @staticmethod
     def check_lower(value: {{ int.name }}):
-        if not isinstance(value, {{ int.name }}):
-            raise TypeError("Expected {{ int.name }} instance, {} found".format(type(value).__name__))
+        if not _uniffi_builtins.isinstance(value, {{ int.name }}):
+            raise TypeError("Expected {{ int.name }} instance, {} found".format(_uniffi_builtins.type(value).__name__))
 
     @staticmethod
     def lower(value: {{ int.name }}) -> ctypes.c_uint64:
@@ -129,7 +129,7 @@ class {{ ffi_converter_name }}:
     _handle_map = _UniffiHandleMap()
 
     @staticmethod
-    def lift(value: int):
+    def lift(value: _uniffi_builtins.int):
         if (value & 1) == 0:
             # Rust-generated handle, construct a new class that uses the handle to implement the
             # interface
@@ -140,12 +140,12 @@ class {{ ffi_converter_name }}:
 
     @staticmethod
     def check_lower(value: {{ protocol.name }}):
-        if not isinstance(value, {{ protocol.name }}):
-            raise TypeError("Expected {{ protocol.name }} subclass, {} found".format(type(value).__name__))
+        if not _uniffi_builtins.isinstance(value, {{ protocol.name }}):
+            raise TypeError("Expected {{ protocol.name }} subclass, {} found".format(_uniffi_builtins.type(value).__name__))
 
     @staticmethod
     def lower(value: {{ protocol.name }}):
-         if isinstance(value, {{ int.name }}):
+         if _uniffi_builtins.isinstance(value, {{ int.name }}):
             # Rust-implementated object.  Clone the handle and return it
             return value._uniffi_clone_handle()
          else:

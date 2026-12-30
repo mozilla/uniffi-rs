@@ -48,4 +48,4 @@ class _UniffiHandleMap:
             raise InternalError(f"_UniffiHandleMap.remove: Invalid handle: {handle}")
 
     def __len__(self):
-        return len(self._map)
+        return _uniffi_builtins.len(self._map)
