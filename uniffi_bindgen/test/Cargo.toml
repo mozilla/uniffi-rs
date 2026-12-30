@@ -1,0 +1,4 @@
+# Crates for the tests in `src/cargo_metadata.rs`.
+[workspace]
+members = ["my-app", "my-dep", "uniffi"]
+resolver = "2"

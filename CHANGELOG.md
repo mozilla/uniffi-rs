@@ -40,6 +40,10 @@
 - Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
   BSD archives over 4 GiB (`__.SYMDEF_64`), or that have no index at all, by checking every object
   member. Previously it reported that no UniFFI metadata was found.
+- Generating from source (`src:`) now enables the features that enabled features turn on, like
+  `net = ["http"]` with `default = ["net"]`, including `dep/feature` entries. `src:my_app` also
+  finds the features of package `my-app`. Previously items behind those features were silently
+  left out of the bindings ([#3157](https://github.com/mozilla/uniffi-rs/issues/3157)).
 - `UniffiForeignPointerCell::set` is now `unsafe` and requires `T: Sync`. The generated callback
   interface init functions (`uniffi_<namespace>_fn_init_callback_vtable_<name>`) are now
   `unsafe extern "C"` too. Their C ABI is unchanged, but Rust code that calls them needs an

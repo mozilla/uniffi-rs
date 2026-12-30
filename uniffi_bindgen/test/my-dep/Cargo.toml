@@ -1,0 +1,13 @@
+[package]
+name = "my-dep"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+uniffi = { path = "../uniffi" }
+
+[features]
+extra = ["more"]
+more = []
+unused = []

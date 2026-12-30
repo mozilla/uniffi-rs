@@ -10,7 +10,9 @@ use camino::{Utf8Path, Utf8PathBuf};
 use cargo_metadata::Package;
 use std::collections::{HashMap, HashSet};
 
-use crate::{bindgen_paths::SourceCrate, BindgenPathsLayer, CargoMetadataOptions};
+use crate::{
+    bindgen_paths::SourceCrate, normalize_crate_name, BindgenPathsLayer, CargoMetadataOptions,
+};
 
 #[derive(Debug, Clone, Default)]
 pub struct CrateConfigSupplier {
@@ -49,14 +51,14 @@ impl CrateConfigSupplier {
                         && !t.is_bench()
                         && !t.is_custom_build()
                 })?;
-                Some((target.name.replace('-', "_"), p))
+                Some((normalize_crate_name(&target.name), p))
             })
             .collect();
         Self {
             package_map: metadata
                 .packages
                 .into_iter()
-                .map(|p| (p.name.replace("-", "_"), p))
+                .map(|p| (normalize_crate_name(&p.name), p))
                 .collect(),
             lib_to_package_map,
             options,
@@ -66,7 +68,7 @@ impl CrateConfigSupplier {
 
     fn get_package(&self, crate_name: &str) -> Option<&Package> {
         self.package_map
-            .get(&crate_name.replace("-", "_"))
+            .get(&normalize_crate_name(crate_name))
             .inspect(|p| {
                 if self.build_script_mode {
                     println!("cargo::rerun-if-changed={}", p.manifest_path)
@@ -76,7 +78,7 @@ impl CrateConfigSupplier {
 
     fn get_package_by_library_name(&self, library_name: &str) -> Option<&Package> {
         self.lib_to_package_map
-            .get(&library_name.replace("-", "_"))
+            .get(&normalize_crate_name(library_name))
             .inspect(|p| {
                 if self.build_script_mode {
                     println!("cargo::rerun-if-changed={}", p.manifest_path)
@@ -91,6 +93,41 @@ impl CrateConfigSupplier {
             .get_package(crate_name)
             .or_else(|| self.get_package_by_library_name(crate_name))?;
         Some(pkg.manifest_path.parent().unwrap())
+    }
+
+    /// Add a feature to `feature_map`, and all the features it enables.
+    fn add_feature(
+        &self,
+        feature_map: &mut HashMap<String, HashSet<String>>,
+        crate_name: &str,
+        feature: &str,
+    ) {
+        if !feature_map
+            .entry(normalize_crate_name(crate_name))
+            .or_default()
+            .insert(feature.to_string())
+        {
+            // `insert` returned false: the feature was already in `feature_map`, so the features it
+            // enables are too.
+            return;
+        }
+        let Some(package) = self.get_package(crate_name) else {
+            return;
+        };
+        for value in package.features.get(feature).into_iter().flatten() {
+            if let Some((dep_name, dep_feature)) = value.split_once('/') {
+                let dep_name = dep_name.trim_end_matches('?');
+                let dep = package
+                    .dependencies
+                    .iter()
+                    .find(|d| d.rename.as_deref().unwrap_or(&d.name) == dep_name);
+                if let Some(dep) = dep {
+                    self.add_feature(feature_map, &dep.name, dep_feature);
+                }
+            } else if !value.starts_with("dep:") {
+                self.add_feature(feature_map, crate_name, value);
+            }
+        }
     }
 }
 
@@ -109,28 +146,25 @@ impl BindgenPathsLayer for CrateConfigSupplier {
     }
 
     fn get_source_crates(&self, source_crate: &str) -> Option<Vec<SourceCrate>> {
+        let source_crate = normalize_crate_name(source_crate);
         // Packages to process
-        let mut todo_stack = vec![source_crate];
+        let mut todo_stack = vec![source_crate.clone()];
         // Packages we've already processed
         let mut seen = HashSet::new();
-        // Map crate names to features explicitly enabled
+        // Map normalized crate names to enabled features
         //
         // We need to calculate features ourselves because of
         // https://github.com/rust-lang/cargo/issues/7754
-        let mut feature_map: HashMap<&str, HashSet<&str>> = HashMap::new();
-        // Map crate names to default features
-        let mut default_feature_map: HashMap<&str, HashSet<&str>> = HashMap::new();
-        // Should we enable default features for a crate?
-        let mut enable_default_features: HashSet<&str> = HashSet::new();
+        let mut feature_map: HashMap<String, HashSet<String>> = HashMap::new();
         // Source crates found
         let mut found = vec![];
 
         let mut exclude = HashSet::new();
         while let Some(crate_name) = todo_stack.pop() {
-            if !seen.insert(crate_name) {
+            if !seen.insert(crate_name.clone()) {
                 continue;
             }
-            let Some(package) = self.get_package(crate_name) else {
+            let Some(package) = self.get_package(&crate_name) else {
                 continue;
             };
             if crate_name == source_crate {
@@ -142,48 +176,25 @@ impl BindgenPathsLayer for CrateConfigSupplier {
                 }
             }
 
-            for dep in package.dependencies.iter() {
-                feature_map
-                    .entry(dep.name.as_str())
-                    .or_default()
-                    .extend(dep.features.iter().map(|s| s.as_str()));
-            }
-
-            if let Some(pkg_default_features) = package.features.get("default") {
-                default_feature_map.insert(
-                    crate_name,
-                    pkg_default_features.iter().map(|s| s.as_str()).collect(),
-                );
-            }
             if crate_name == source_crate {
-                let package_features = package
-                    .features
-                    .keys()
-                    .map(|f| f.as_str())
-                    .filter(|f| *f != "default");
-                if self.options.all_features {
-                    feature_map
-                        .entry(crate_name)
-                        .or_default()
-                        .extend(package_features);
-                } else {
-                    feature_map
-                        .entry(crate_name)
-                        .or_default()
-                        .extend(package_features.filter(|f| {
-                            self.options.features.iter().any(|selected| selected == f)
-                        }));
+                for feature in package.features.keys().filter(|f| *f != "default") {
+                    if self.options.all_features || self.options.features.contains(feature) {
+                        self.add_feature(&mut feature_map, &crate_name, feature);
+                    }
                 }
                 if !self.options.no_default_features {
-                    enable_default_features.insert(crate_name);
+                    self.add_feature(&mut feature_map, &crate_name, "default");
                 }
             }
 
             for dep in package.dependencies.iter() {
-                if dep.uses_default_features {
-                    enable_default_features.insert(dep.name.as_str());
+                for feature in &dep.features {
+                    self.add_feature(&mut feature_map, &dep.name, feature);
                 }
-                todo_stack.push(dep.name.as_str());
+                if dep.uses_default_features {
+                    self.add_feature(&mut feature_map, &dep.name, "default");
+                }
+                todo_stack.push(normalize_crate_name(&dep.name));
             }
         }
 
@@ -191,15 +202,13 @@ impl BindgenPathsLayer for CrateConfigSupplier {
             found
                 .into_iter()
                 .map(|(package_name, crate_name, src_path)| {
-                    let mut features = vec![];
-                    if let Some(f) = feature_map.get(package_name.as_str()) {
-                        features.extend(f.iter().map(|s| s.to_string()));
-                    }
-                    if enable_default_features.contains(package_name.as_str()) {
-                        if let Some(f) = default_feature_map.get(package_name.as_str()) {
-                            features.extend(f.iter().map(|s| s.to_string()));
-                        }
-                    }
+                    let mut features: Vec<String> = feature_map
+                        .remove(&normalize_crate_name(&package_name))
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(|f| f != "default")
+                        .collect();
+                    features.sort();
                     SourceCrate {
                         package_name,
                         crate_name,
@@ -296,4 +305,33 @@ fn find_src_lib(package: &Package) -> Option<(String, Utf8PathBuf)> {
         .iter()
         .find(|t| t.is_lib() || t.is_rlib() || t.is_cdylib() || t.is_staticlib())
         .map(|t| (t.name.clone(), t.src_path.clone()))
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn source_crate_features_follow_feature_tables() {
+        let mut cmd = cargo_metadata::MetadataCommand::new();
+        cmd.manifest_path(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/test/my-app/Cargo.toml"
+        ))
+        .other_options(vec!["--offline".to_string()]);
+        let supplier =
+            CrateConfigSupplier::from_cargo_metadata_command(cmd, CargoMetadataOptions::default())
+                .unwrap();
+
+        for source_crate in ["my-app", "my_app"] {
+            let features: HashMap<_, _> = supplier
+                .get_source_crates(source_crate)
+                .unwrap()
+                .into_iter()
+                .map(|c| (c.package_name, c.features))
+                .collect();
+            assert_eq!(features["my-app"], ["http", "net"], "{source_crate}");
+            assert_eq!(features["my-dep"], ["extra", "more"], "{source_crate}");
+        }
+    }
 }
