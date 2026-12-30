@@ -23,6 +23,8 @@ class TestOptions < Test::Unit::TestCase
     assert_equal 42, UniffiBindgenTests.roundtrip_option_f64(42.0)
     assert_equal 'test-string', UniffiBindgenTests.roundtrip_option_string('test-string')
     assert_equal true, UniffiBindgenTests.roundtrip_option_bool(true)
+    assert_equal false, UniffiBindgenTests.roundtrip_option_bool(false)
+    assert_equal 200, UniffiBindgenTests.roundtrip_option_u8(200)
 
     rec = OptionsRec.new(a: 42)
     assert_equal rec, UniffiBindgenTests.roundtrip_option_rec(rec)
