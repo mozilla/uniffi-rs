@@ -61,6 +61,13 @@ impl RecordItem {
                 ));
             }
         };
+        if let Some(field) = record.fields.iter().find(|f| f.ident.is_none()) {
+            return Err(syn::Error::new_spanned(
+                field,
+                "UniFFI records must have named fields. To expose a newtype struct, \
+                 use `uniffi::custom_type!` or `uniffi::custom_newtype!` instead of `uniffi::Record`",
+            ));
+        }
         let attr = input.attrs.parse_uniffi_attr_args::<RecordAttr>()?;
         Ok(Self {
             ident: input.ident,
