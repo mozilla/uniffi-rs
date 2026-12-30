@@ -70,6 +70,10 @@
   record, enum or object renamed with `#[uniffi(name = "...")]`. As with impl blocks, pass the new
   name to the export too: `#[uniffi::export(Debug, name = "RenamedObject")]`
   ([#3024](https://github.com/mozilla/uniffi-rs/issues/3024)).
+- UDL enums with `Traits=(Display)` now export their `Display` method. Previously the export
+  was keyed on `Debug`, so a `Display`-only enum failed at runtime with an undefined symbol and a
+  `Debug`-only enum didn't compile unless it also implemented `Display`
+  ([#3149](https://github.com/mozilla/uniffi-rs/issues/3149)).
 - A UDL file can now end with a `//` comment. Previously the comment was left unparsed and the
   build failed with "Error parsing the IDL"
   (via [#1236](https://github.com/mozilla/uniffi-rs/issues/1236)).
