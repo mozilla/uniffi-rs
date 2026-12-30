@@ -33,12 +33,8 @@ class {{ type_name }}:  # type: ignore
             if _uniffi_builtins.len(values) != {{ variant.fields.len() }}:
                 raise TypeError(f"Expected {{ variant.fields.len() }} arguments, found {_uniffi_builtins.len(values)}")
             super().__init__(", ".join(_uniffi_builtins.map(_uniffi_builtins.repr, values)))
-            {%- if e.frozen %}
             self._values: typing.Tuple[{% if variant.fields.is_empty() %}(){% else %}{% for field in variant.fields %}{{ field.type_annotation }}{% if !loop.last %}, {% endif %}{% endfor %}{% endif %}]
-            _uniffi_builtins.object.__setattr__(self, "_values", values)
-            {%- else %}
-            self._values = values
-            {%- endif %}
+            super().__setattr__("_values", values)
 
         def __getitem__(self, index):
             return self._values[index]
@@ -61,12 +57,8 @@ class {{ type_name }}:  # type: ignore
                 {%- endfor %}
             ]))
             {%- for field in variant.fields %}
-            {%- if e.frozen %}
             self.{{ field.name }}: {{ field.type_annotation }}
-            _uniffi_builtins.object.__setattr__(self, "{{ field.name }}", {{ field.name }})
-            {%- else %}
-            self.{{ field.name }} = {{ field.name }}
-            {%- endif %}
+            super().__setattr__("{{ field.name }}", {{ field.name }})
             {%- endfor %}
             {%- else %}
             pass

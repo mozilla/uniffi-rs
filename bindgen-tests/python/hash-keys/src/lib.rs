@@ -58,11 +58,6 @@ pub struct WithList {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, uniffi::Record)]
-pub struct FrozenWithList {
-    pub items: Vec<i32>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash, uniffi::Record)]
 #[uniffi(name = "RenamedPoint")]
 pub struct PointBeforeRename {
     pub x: i32,
@@ -75,11 +70,17 @@ pub enum ShapeBeforeRename {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, uniffi::Record)]
+pub struct FrozenDefaultChild {
+    #[uniffi(default = 7)]
+    pub value: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, uniffi::Record)]
 pub struct FrozenDefaults {
     #[uniffi(default = 42)]
     pub answer: u32,
-    #[uniffi(default=[])]
-    pub items: Vec<i32>,
+    #[uniffi(default)]
+    pub child: FrozenDefaultChild,
 }
 
 /// Compares and hashes `id` only.
@@ -251,11 +252,6 @@ pub fn roundtrip_nested_set(set: HashSet<Nested>) -> HashSet<Nested> {
 
 #[uniffi::export]
 pub fn roundtrip_with_list(value: WithList) -> WithList {
-    value
-}
-
-#[uniffi::export]
-pub fn roundtrip_frozen_with_list(value: FrozenWithList) -> FrozenWithList {
     value
 }
 

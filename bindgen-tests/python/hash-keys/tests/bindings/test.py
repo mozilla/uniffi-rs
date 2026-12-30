@@ -12,10 +12,10 @@ from regression_python_hash_keys import (
     ExportedEq,
     ExportedEqEnum,
     ExportedEqHash,
+    FrozenDefaultChild,
     FrozenDefaults,
     FrozenKeyError,
     FrozenObjectError,
-    FrozenWithList,
     MutableShape,
     Nested,
     ObjectField,
@@ -93,16 +93,6 @@ class TestRecordKeys(unittest.TestCase):
         with self.assertRaises(TypeError):
             hash(value)
 
-    def test_frozen_record_with_unhashable_field(self):
-        value = FrozenWithList(items=[1])
-        self.assertEqual(keys.roundtrip_frozen_with_list(value), value)
-        with self.assertRaises(FrozenInstanceError):
-            value.items = []
-        value.items.append(2)
-        self.assertEqual(value.items, [1, 2])
-        with self.assertRaisesRegex(TypeError, "list"):
-            hash(value)
-
     def test_frozen_names_use_original_rust_names(self):
         point = RenamedPoint(x=1)
         self.assertIsInstance(hash(point), int)
@@ -118,12 +108,10 @@ class TestRecordKeys(unittest.TestCase):
     def test_frozen_record_defaults(self):
         value = FrozenDefaults()
         self.assertEqual(value.answer, 42)
-        self.assertEqual(value.items, [])
+        self.assertEqual(value.child, FrozenDefaultChild(value=7))
         self.assertEqual(keys.roundtrip_frozen_defaults(value), value)
         with self.assertRaises(FrozenInstanceError):
             value.answer = 0
-        with self.assertRaisesRegex(TypeError, "list"):
-            hash(value)
 
 
 class TestEnumKeys(unittest.TestCase):

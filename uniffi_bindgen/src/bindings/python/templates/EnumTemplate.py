@@ -75,12 +75,8 @@ class {{ variant.class_name_py }}({{ type_name }}):
     def __init__(self, *values):
         if _uniffi_builtins.len(values) != {{ variant.fields.len() }}:
             raise TypeError(f"Expected {{ variant.fields.len() }} arguments, found {_uniffi_builtins.len(values)}")
-        {%- if e.frozen %}
         self._values: typing.Tuple[{% if variant.fields.is_empty() %}(){% else %}{% for field in variant.fields %}{{ field.type_annotation }}{% if !loop.last %}, {% endif %}{% endfor %}{% endif %}]
-        _uniffi_builtins.object.__setattr__(self, "_values", values)
-        {%- else %}
-        self._values = values
-        {%- endif %}
+        super().__setattr__("_values", values)
 
     def __getitem__(self, index):
         return self._values[index]
@@ -126,40 +122,14 @@ class {{ variant.class_name_py }}({{ type_name }}):
     {%- if !loop.last %}, {% endif %}
     {%- endfor %}):
     {%- for field in variant.fields %}
-        {%- match field.default %}
-        {%- when None %}
-        {%- if e.frozen %}
         self.{{ field.name }}: {{ field.type_annotation }}
-        _uniffi_builtins.object.__setattr__(self, "{{ field.name }}", {{ field.name }})
-        {%- else %}
-        self.{{ field.name }} = {{ field.name }}
-        {%- endif %}
-        {%- when Some(default) %}
-        {%- if default.is_arg_literal() %}
-        {%- if e.frozen %}
-        self.{{ field.name }}: {{ field.type_annotation }}
-        _uniffi_builtins.object.__setattr__(self, "{{ field.name }}", {{ field.name }})
-        {%- else %}
-        self.{{ field.name }} = {{ field.name }}
-        {%- endif %}
-        {%- else %}
-        {%- if e.frozen %}
-        self.{{ field.name }}: {{ field.type_annotation }}
-        {%- endif %}
+        {%- if let Some(default) = field.default %}
+        {%- if !default.is_arg_literal() %}
         if {{ field.name }} is {{ default.arg_literal }}:
-            {%- if e.frozen %}
-            _uniffi_builtins.object.__setattr__(self, "{{ field.name }}", {{ default.py_default }})
-            {%- else %}
-            self.{{ field.name }} = {{ default.py_default }}
-            {%- endif %}
-        else:
-            {%- if e.frozen %}
-            _uniffi_builtins.object.__setattr__(self, "{{ field.name }}", {{ field.name }})
-            {%- else %}
-            self.{{ field.name }} = {{ field.name }}
-            {%- endif %}
+            {{ field.name }} = {{ default.py_default }}
         {%- endif %}
-        {%- endmatch %}
+        {%- endif %}
+        super().__setattr__("{{ field.name }}", {{ field.name }})
         {# not sure what to do with docstrings - see #2552, suggests putting them after the field init #}
         {{ field.docstring|docstring(8) -}}
     {%- endfor %}

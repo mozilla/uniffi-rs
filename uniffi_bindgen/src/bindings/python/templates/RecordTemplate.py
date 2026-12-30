@@ -12,40 +12,14 @@ class {{ rec.self_type.type_name }}:
     {%- if !loop.last %}, {% endif %}
     {%- endfor %}):
         {%- for field in rec.fields %}
-        {%- match field.default %}
-        {%- when None %}
-        {%- if rec.frozen %}
         self.{{ field.name }}: {{ field.type_annotation }}
-        _uniffi_builtins.object.__setattr__(self, "{{ field.name }}", {{ field.name }})
-        {%- else %}
-        self.{{ field.name }} = {{ field.name }}
-        {%- endif %}
-        {%- when Some(default) %}
-        {%- if default.is_arg_literal() %}
-        {%- if rec.frozen %}
-        self.{{ field.name }}: {{ field.type_annotation }}
-        _uniffi_builtins.object.__setattr__(self, "{{ field.name }}", {{ field.name }})
-        {%- else %}
-        self.{{ field.name }} = {{ field.name }}
-        {%- endif %}
-        {%- else %}
-        {%- if rec.frozen %}
-        self.{{ field.name }}: {{ field.type_annotation }}
-        {%- endif %}
+        {%- if let Some(default) = field.default %}
+        {%- if !default.is_arg_literal() %}
         if {{ field.name }} is {{ default.arg_literal }}:
-            {%- if rec.frozen %}
-            _uniffi_builtins.object.__setattr__(self, "{{ field.name }}", {{ default.py_default }})
-            {%- else %}
-            self.{{ field.name }} = {{ default.py_default }}
-            {%- endif %}
-        else:
-            {%- if rec.frozen %}
-            _uniffi_builtins.object.__setattr__(self, "{{ field.name }}", {{ field.name }})
-            {%- else %}
-            self.{{ field.name }} = {{ field.name }}
-            {%- endif %}
+            {{ field.name }} = {{ default.py_default }}
         {%- endif %}
-        {%- endmatch %}
+        {%- endif %}
+        super().__setattr__("{{ field.name }}", {{ field.name }})
         {%- endfor %}
     {%- endif -%}
 

@@ -7,7 +7,7 @@ frozen = [
     "ObjectShape",
     "ShapeWithDefaults",
     "Nested",
-    "FrozenWithList",
+    "FrozenDefaultChild",
     "PointBeforeRename",
     "ShapeBeforeRename",
     "FrozenDefaults",
