@@ -46,6 +46,10 @@
   `unsafe` block.
 - `[bindings.<language>.rename]` is now applied to the return type of constructors as well. 
   Previously the field kept referring to the pre-rename name, referencing a nonexistent class.
+- A type renamed in another crate's `uniffi.toml` is now also renamed where it's nested in an
+  `Option`, `Vec`, `HashMap` or other container. Previously only direct uses were renamed, and the
+  nested ones kept referring to the old, nonexistent name
+  ([#3154](https://github.com/mozilla/uniffi-rs/issues/3154)).
 - A panic while dropping an async future is now caught, like other panics at the FFI boundary.
   Previously, it aborted the process.
 - Swift: an argument whose name is a C keyword, such as an argument renamed to `int` in
