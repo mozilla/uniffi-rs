@@ -143,6 +143,22 @@ impl Package {
             .chain(trait_methods)
     }
 
+    pub fn cached_static_method_vars(&self) -> impl IntoIterator<Item = String> + '_ {
+        let mut callback_vars = vec![];
+        self.visit(|cbi: &CallbackInterface| {
+            for meth in cbi.methods.iter() {
+                callback_vars.push(meth.static_var_rs());
+            }
+            callback_vars.push(cbi.free_fn_static_var_rs());
+        });
+
+        let lift_kt_from_rust_vars = self
+            .lift_kt_from_rust_types_local()
+            .map(|type_node| self.lift_kt_from_rust_var(type_node));
+
+        callback_vars.into_iter().chain(lift_kt_from_rust_vars)
+    }
+
     /// Methods for classes, records and enums
     pub fn methods(&self) -> impl Iterator<Item = &Method> {
         self.type_definitions

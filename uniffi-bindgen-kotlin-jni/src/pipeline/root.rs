@@ -106,6 +106,15 @@ impl Root {
             .filter(move |type_def| seen.insert(type_def.type_node().id))
     }
 
+    pub fn cached_static_method_vars(&self) -> impl IntoIterator<Item = String> + '_ {
+        let always_present = ["UNIFFI_CONTINUATION_RESUME".into()];
+        let lift_kt_from_rust_vars = self
+            .lift_kt_from_rust_types_shared()
+            .map(|(package, type_node)| package.lift_kt_from_rust_var(type_node));
+
+        always_present.into_iter().chain(lift_kt_from_rust_vars)
+    }
+
     pub fn classes(&self) -> impl Iterator<Item = &Class> {
         self.packages.iter().flat_map(Package::classes)
     }

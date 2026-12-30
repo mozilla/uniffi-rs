@@ -18,24 +18,55 @@ mod uniffi_bindgen_kotlin_jni_scaffolding {
     {%- filter indent(4) %}{% include "jni_support.rs" %}{% endfilter %}
 
 
-    static UNIFFI_SCAFFOLDING: uniffi_jni::ScaffoldingClass = uniffi_jni::ScaffoldingClass::new();
+    /// Initialize the global `uniffi` package.
+    ///
+    /// `class` is the `UniffiKt` class that Kotlin generates for the package
+    #[unsafe(no_mangle)]
+    unsafe extern "system" fn Java_uniffi_UniffiKt_initialize(
+        env: *mut uniffi_jni::JNIEnv,
+        class: uniffi_jni::jclass,
+    ) {
+        unsafe {
+            uniffi_jni::rust_call_with_env(env, |env| {
+                // Try to create a direct byte buffer with an arbitrary address.
+                // If this returns null, then the JVM doesn't support JNI direct buffer access
+                let ptr = ((**env).v1_4.NewDirectByteBuffer)(env, ::std::ptr::NonNull::dangling().as_ptr(), 1);
+                if ptr.is_null() {
+                    ::std::panic!("nio DirectBuffers not supported");
+                }
+
+                // Initialize all static methods
+                {%- for var in root.cached_static_method_vars() %}
+                {{ var }}.initialize(env, class);
+                {%- endfor %}
+                Ok(())
+            });
+        }
+    }
 
     {%- for (package, type_node) in root.lift_kt_from_rust_types_shared() %}
     {%- let lift_var = package.lift_kt_from_rust_var(type_node) %}
-    {%- let scaffolding = "UNIFFI_SCAFFOLDING" %}
     {% filter indent(4) %}{% include "lift_lower.rs" %}{% endfilter %}
     {%- endfor %}
 
     {%- for package in root.packages %}
-    static UNIFFI_SCAFFOLDING_{{ package.crate_name|upper }}: uniffi_jni::ScaffoldingClass = uniffi_jni::ScaffoldingClass::new();
 
+    /// Initialize the `uniffi` package for a Rust crate
+    ///
+    /// `class` is the `UniffiKt` class that Kotlin generates for the package
     #[unsafe(no_mangle)]
     unsafe extern "system" fn Java_{{ package.jni_symbol_name() }}_uniffi_UniffiKt_initialize(
         env: *mut uniffi_jni::JNIEnv,
         class: uniffi_jni::jclass,
     ) {
         unsafe {
-            uniffi_jni::rust_call_with_env(env, |env| UNIFFI_SCAFFOLDING_{{ package.crate_name|upper }}.initialize(env, class));
+            uniffi_jni::rust_call_with_env(env, |env| {
+                // Initialize all static methods
+                {%- for var in package.cached_static_method_vars() %}
+                {{ var }}.initialize(env, class);
+                {%- endfor %}
+                Ok(())
+            });
         }
     }
 
@@ -46,7 +77,6 @@ mod uniffi_bindgen_kotlin_jni_scaffolding {
     {%- include "type_definitions.rs" %}
     {%- for type_node in package.lift_kt_from_rust_types_local() %}
     {%- let lift_var = package.lift_kt_from_rust_var(type_node) %}
-    {%- let scaffolding = "UNIFFI_SCAFFOLDING_{}"|format(package.crate_name|upper) %}
     {% filter indent(4) %}{% include "lift_lower.rs" %}{% endfilter %}
     {%- endfor %}
     {%- endfor %}

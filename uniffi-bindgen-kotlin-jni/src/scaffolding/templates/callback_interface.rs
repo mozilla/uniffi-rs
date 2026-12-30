@@ -73,6 +73,10 @@ impl {{ trait_name }} for {{ cbi.impl_struct_rs() }} {
 
 
 {%- for meth in cbi.methods %}
+static {{ meth.static_var_rs() }}: uniffi_jni::CachedStaticMethod = uniffi_jni::CachedStaticMethod::new(
+    c"{{ meth.dispatch_fn_kt }}",
+    c"{{ meth.jni_signature() }}",
+);
 {%- if !meth.callable.is_async %}
 {# sync callback method #}
 unsafe fn {{ meth.dispatch_fn_rs }}(
@@ -81,12 +85,6 @@ unsafe fn {{ meth.dispatch_fn_rs }}(
     {{ a.name_rs() }}: {{ a.ty.type_rs }},
     {%- endfor %}
 ) -> uniffi::Result<{{ meth.callable.result.return_type_rs() }}> {
-    static METHOD: uniffi_jni::CachedStaticMethod = uniffi_jni::CachedStaticMethod::new(
-        &UNIFFI_SCAFFOLDING_{{ cbi.crate_name|upper }},
-        c"{{ meth.dispatch_fn_kt }}",
-        c"{{ meth.jni_signature() }}",
-    );
-
     uniffi_jni::attach_current_thread(uniffi_get_global_jvm(), |uniffi_env| {
         {%- if meth.has_return_pointer() %}
         let mut return_value: ::std::option::Option<{{ meth.callable.result.return_type_rs() }}> = ::std::option::Option::None;
@@ -108,7 +106,7 @@ unsafe fn {{ meth.dispatch_fn_rs }}(
         let uniffi_args_buffer = uniffi_jni::lower_buffer(uniffi_env, uniffi_args_ptr, uniffi_args_capacity)?;
         {%- endif %}
 
-        let uniffi_result = METHOD.{{ meth.jni_method_call_name() }}(uniffi_env, [
+        let uniffi_result = {{ meth.static_var_rs() }}.{{ meth.jni_method_call_name() }}(uniffi_env, [
             uniffi_jni::jvalue {
                 j: uniffi_handle,
             },
@@ -182,12 +180,6 @@ async unsafe fn {{ meth.dispatch_fn_rs }}(
     {{ a.name_rs() }}: {{ a.ty.type_rs }},
     {%- endfor %}
 ) -> uniffi::Result<{{ meth.callable.result.return_type_rs() }}> {
-    static METHOD: uniffi_jni::CachedStaticMethod = uniffi_jni::CachedStaticMethod::new(
-        &UNIFFI_SCAFFOLDING_{{ cbi.crate_name|upper }},
-        c"{{ meth.dispatch_fn_kt }}",
-        c"{{ meth.jni_signature() }}",
-    );
-
     let (uniffi_sender, uniffi_receiver) = uniffi::oneshot::channel::<uniffi::Result<{{ meth.callable.result.return_type_rs() }}>>();
     uniffi_jni::attach_current_thread(uniffi_get_global_jvm(), |uniffi_env| -> uniffi::Result<()> {
         {%- if let Some(args_buffer) = meth.callable.args_buffer %}
@@ -206,7 +198,7 @@ async unsafe fn {{ meth.dispatch_fn_rs }}(
         let uniffi_args_buffer = uniffi_jni::lower_buffer(uniffi_env, uniffi_args_ptr, uniffi_args_capacity)?;
         {%- endif %}
 
-        METHOD.{{ meth.jni_method_call_name() }}(uniffi_env, [
+        {{ meth.static_var_rs() }}.{{ meth.jni_method_call_name() }}(uniffi_env, [
             uniffi_jni::jvalue {
                 j: uniffi_handle,
             },
@@ -235,13 +227,12 @@ async unsafe fn {{ meth.dispatch_fn_rs }}(
 {% endif %}
 {% endfor %}
 
+static {{ cbi.free_fn_static_var_rs() }}: uniffi_jni::CachedStaticMethod = uniffi_jni::CachedStaticMethod::new(
+    c"{{ cbi.free_fn_kt() }}",
+    c"(J)V",
+);
 impl Drop for {{ cbi.impl_struct_rs() }} {
     fn drop(&mut self) {
-        static METHOD: uniffi_jni::CachedStaticMethod = uniffi_jni::CachedStaticMethod::new(
-            &UNIFFI_SCAFFOLDING_{{ cbi.crate_name|upper }},
-            c"{{ cbi.free_fn_kt() }}",
-            c"(J)V",
-        );
 
         // Safety:
         //
@@ -249,7 +240,7 @@ impl Drop for {{ cbi.impl_struct_rs() }} {
         // * The arguments match the method signature
         unsafe {
             uniffi_jni::attach_current_thread(uniffi_get_global_jvm(), |env| {
-                if METHOD.call_void(env, [
+                if {{ cbi.free_fn_static_var_rs() }}.call_void(env, [
                     uniffi_jni::jvalue {
                         j: self.handle,
                     }

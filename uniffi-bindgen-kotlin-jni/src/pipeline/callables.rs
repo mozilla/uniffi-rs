@@ -161,6 +161,7 @@ pub fn map_callable(
     let args_buffer = allocator.finish(&fully_qualified_name_rs)?;
 
     Ok(Callable {
+        id: input.id,
         fully_qualified_name_rs,
         kind,
         is_async: input.async_data.is_some(),

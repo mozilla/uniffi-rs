@@ -251,6 +251,7 @@ pub struct Function {
 
 #[derive(Debug, Clone, Node)]
 pub struct Callable {
+    pub id: u64,
     pub kind: CallableKind,
     pub name: String,
     pub orig_name: String,

@@ -1,21 +1,4 @@
 #[unsafe(no_mangle)]
-unsafe extern "system" fn Java_uniffi_UniffiKt_initialize(
-    env: *mut uniffi_jni::JNIEnv,
-    class: uniffi_jni::jclass,
-) {
-    // Try to create a direct byte buffer with an arbitrary address.
-    // If this returns null, then the JVM doesn't support JNI direct buffer access
-    unsafe {
-        let ptr = ((**env).v1_4.NewDirectByteBuffer)(env, ::std::ptr::NonNull::dangling().as_ptr(), 1);
-        if ptr.is_null() {
-            uniffi_jni::throw_internal_exception(env, uniffi_jni::JniString::from("nio DirectBuffers not supported".to_string()));
-            return;
-        }
-        uniffi_jni::rust_call_with_env(env, |env| UNIFFI_SCAFFOLDING.initialize(env, class));
-    }
-}
-
-#[unsafe(no_mangle)]
 unsafe extern "system" fn Java_uniffi_Scaffolding_ffiBufferAlloc(
     env: *mut uniffi_jni::JNIEnv,
     _: *mut uniffi_jni::jclass,

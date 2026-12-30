@@ -126,6 +126,11 @@ impl CallbackInterface {
     pub fn impl_struct_rs(&self) -> String {
         format!("UniffiCallbackImpl{}", self.self_type.id)
     }
+
+    /// Rust static variable storing the `CachedStaticMethod` for freeing the callback interface
+    pub fn free_fn_static_var_rs(&self) -> String {
+        format!("CALLBACK_INTERFACE_FREE_{}", self.self_type.id)
+    }
 }
 
 impl CallbackMethod {
@@ -203,5 +208,10 @@ impl CallbackMethod {
             ReturnFfi::Primitive { ffi_type, .. } => ffi_type.default_kt(),
             _ => "Unit",
         }
+    }
+
+    /// Rust static variable storing the `CachedStaticMethod` for this callback method.
+    pub fn static_var_rs(&self) -> String {
+        format!("CALLBACK_INTERFACE_DISPATCH_{}", self.callable.id)
     }
 }

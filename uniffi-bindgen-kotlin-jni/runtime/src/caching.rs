@@ -307,55 +307,17 @@ impl CachedMethod {
     }
 }
 
-/// A global reference to a generated Kotlin file class, valid for the library lifetime.
-/// Rust-created threads cannot rely on FindClass to see application classes.
-#[derive(Default)]
-pub struct ScaffoldingClass(OnceLock<jclass>);
-
-// Safety: only the jclass global reference is stored, and JNI allows its use on any attached thread.
-unsafe impl Sync for ScaffoldingClass {}
-
-impl ScaffoldingClass {
-    pub const fn new() -> Self {
-        Self(OnceLock::new())
-    }
-
-    /// # Safety
-    /// Pass the current thread's JNIEnv and the declaring class of the native initializer.
-    pub unsafe fn initialize(&'static self, env: *mut JNIEnv, class: jclass) -> anyhow::Result<()> {
-        let global = ((**env).v1_4.NewGlobalRef)(env, class);
-        if global.is_null() {
-            // Let the calling thread handle a pending exception, such as OutOfMemoryError.
-            if ((**env).v1_4.ExceptionCheck)(env) {
-                return Ok(());
-            }
-            anyhow::bail!("Failed to retain Scaffolding class");
-        }
-        if self.0.set(global).is_err() {
-            ((**env).v1_4.DeleteGlobalRef)(env, global);
-            anyhow::bail!("Scaffolding already initialized");
-        }
-        Ok(())
-    }
-}
-
 /// Caches a static method ID on a generated Kotlin file class.
 pub struct CachedStaticMethod {
-    once_lock: OnceLock<jmethodID>,
-    class: &'static ScaffoldingClass,
+    once_lock: OnceLock<(jclass, jmethodID)>,
     method_name: &'static CStr,
     sig: &'static CStr,
 }
 
 impl CachedStaticMethod {
-    pub const fn new(
-        class: &'static ScaffoldingClass,
-        method_name: &'static CStr,
-        sig: &'static CStr,
-    ) -> Self {
+    pub const fn new(method_name: &'static CStr, sig: &'static CStr) -> Self {
         Self {
             once_lock: OnceLock::new(),
-            class,
             method_name,
             sig,
         }
@@ -363,24 +325,42 @@ impl CachedStaticMethod {
 
     /// # Safety
     /// env must point to a valid JNIEnv
-    pub unsafe fn get(&self, env: *mut JNIEnv) -> (jclass, jmethodID) {
-        let class = *self.class.0.get().expect("Scaffolding not initialized");
-        let method_id = self.once_lock.get_or_init(|| {
+    pub unsafe fn initialize(&self, env: *mut JNIEnv, class: jclass) {
+        self.once_lock.get_or_init(|| {
+            let global = ((**env).v1_4.NewGlobalRef)(env, class);
+            if global.is_null() {
+                // Clear pending exceptions so our caller can throw InternalException
+                ((**env).v1_4.ExceptionClear)(env);
+                panic!(
+                    "Failed to create global ref for static method: {}",
+                    self.method_name.to_string_lossy(),
+                );
+            }
             let id = ((**env).v1_4.GetStaticMethodID)(
                 env,
                 class,
                 self.method_name.as_ptr(),
                 self.sig.as_ptr(),
             );
-            assert!(
-                !id.is_null(),
-                "Static method not found: {:?} {:?}",
-                self.method_name,
-                self.sig
-            );
-            id
+            if id.is_null() {
+                // Clear pending exceptions so our caller can throw InternalException
+                ((**env).v1_4.ExceptionClear)(env);
+                panic!(
+                    "Static method not found: {:?} {:?}",
+                    self.method_name, self.sig
+                );
+            }
+            (global, id)
         });
-        (class, *method_id)
+    }
+
+    pub fn get(&self) -> (jclass, jmethodID) {
+        *self.once_lock.get().unwrap_or_else(|| {
+            panic!(
+                "CachedStaticMethod not initialized: {}",
+                self.method_name.to_string_lossy(),
+            )
+        })
     }
 
     /// Call a static method that returns void
@@ -394,7 +374,7 @@ impl CachedStaticMethod {
         env: *mut JNIEnv,
         args: [jvalue; N],
     ) -> Result<(), jthrowable> {
-        let (class, method_id) = self.get(env);
+        let (class, method_id) = self.get();
         ((**env).v1_4.CallStaticVoidMethodA)(env, class, method_id, args.as_ptr());
         let exc = ((**env).v1_4.ExceptionOccurred)(env);
         if exc.is_null() {
@@ -415,7 +395,7 @@ impl CachedStaticMethod {
         env: *mut JNIEnv,
         args: [jvalue; N],
     ) -> Result<jobject, jthrowable> {
-        let (class, method_id) = self.get(env);
+        let (class, method_id) = self.get();
         let v = ((**env).v1_4.CallStaticObjectMethodA)(env, class, method_id, args.as_ptr());
         let exc = ((**env).v1_4.ExceptionOccurred)(env);
         if exc.is_null() {
@@ -436,7 +416,7 @@ impl CachedStaticMethod {
         env: *mut JNIEnv,
         args: [jvalue; N],
     ) -> Result<jboolean, jthrowable> {
-        let (class, method_id) = self.get(env);
+        let (class, method_id) = self.get();
         let v = ((**env).v1_4.CallStaticBooleanMethodA)(env, class, method_id, args.as_ptr());
         let exc = ((**env).v1_4.ExceptionOccurred)(env);
         if exc.is_null() {
@@ -457,7 +437,7 @@ impl CachedStaticMethod {
         env: *mut JNIEnv,
         args: [jvalue; N],
     ) -> Result<jbyte, jthrowable> {
-        let (class, method_id) = self.get(env);
+        let (class, method_id) = self.get();
         let v = ((**env).v1_4.CallStaticByteMethodA)(env, class, method_id, args.as_ptr());
         let exc = ((**env).v1_4.ExceptionOccurred)(env);
         if exc.is_null() {
@@ -478,7 +458,7 @@ impl CachedStaticMethod {
         env: *mut JNIEnv,
         args: [jvalue; N],
     ) -> Result<jshort, jthrowable> {
-        let (class, method_id) = self.get(env);
+        let (class, method_id) = self.get();
         let v = ((**env).v1_4.CallStaticShortMethodA)(env, class, method_id, args.as_ptr());
         let exc = ((**env).v1_4.ExceptionOccurred)(env);
         if exc.is_null() {
@@ -499,7 +479,7 @@ impl CachedStaticMethod {
         env: *mut JNIEnv,
         args: [jvalue; N],
     ) -> Result<jint, jthrowable> {
-        let (class, method_id) = self.get(env);
+        let (class, method_id) = self.get();
         let v = ((**env).v1_4.CallStaticIntMethodA)(env, class, method_id, args.as_ptr());
         let exc = ((**env).v1_4.ExceptionOccurred)(env);
         if exc.is_null() {
@@ -520,7 +500,7 @@ impl CachedStaticMethod {
         env: *mut JNIEnv,
         args: [jvalue; N],
     ) -> Result<jlong, jthrowable> {
-        let (class, method_id) = self.get(env);
+        let (class, method_id) = self.get();
         let v = ((**env).v1_4.CallStaticLongMethodA)(env, class, method_id, args.as_ptr());
         let exc = ((**env).v1_4.ExceptionOccurred)(env);
         if exc.is_null() {
@@ -541,7 +521,7 @@ impl CachedStaticMethod {
         env: *mut JNIEnv,
         args: [jvalue; N],
     ) -> Result<jfloat, jthrowable> {
-        let (class, method_id) = self.get(env);
+        let (class, method_id) = self.get();
         let v = ((**env).v1_4.CallStaticFloatMethodA)(env, class, method_id, args.as_ptr());
         let exc = ((**env).v1_4.ExceptionOccurred)(env);
         if exc.is_null() {
@@ -562,7 +542,7 @@ impl CachedStaticMethod {
         env: *mut JNIEnv,
         args: [jvalue; N],
     ) -> Result<jdouble, jthrowable> {
-        let (class, method_id) = self.get(env);
+        let (class, method_id) = self.get();
         let v = ((**env).v1_4.CallStaticDoubleMethodA)(env, class, method_id, args.as_ptr());
         let exc = ((**env).v1_4.ExceptionOccurred)(env);
         if exc.is_null() {
