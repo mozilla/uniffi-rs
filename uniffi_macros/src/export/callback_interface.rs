@@ -107,10 +107,13 @@ pub(super) fn trait_impl(
 
         static #vtable_cell: ::uniffi::UniffiForeignPointerCell::<#vtable_type> = ::uniffi::UniffiForeignPointerCell::<#vtable_type>::new();
 
-        #[allow(missing_docs)]
+        /// # Safety
+        ///
+        /// `vtable` must point to a valid vtable that is never freed.
         #[unsafe(no_mangle)]
-        pub extern "C" fn #init_ident(vtable: ::std::ptr::NonNull<#vtable_type>) {
-            #vtable_cell.set(vtable);
+        pub unsafe extern "C" fn #init_ident(vtable: ::std::ptr::NonNull<#vtable_type>) {
+            // SAFETY: the caller guarantees what `set` requires, see `# Safety` above.
+            unsafe { #vtable_cell.set(vtable) };
         }
 
         #[derive(Debug)]
@@ -267,9 +270,11 @@ fn gen_method_impl(sig: &FnSignature, vtable_cell: &Ident) -> syn::Result<TokenS
             Ident::new("foreign_future_dropped_callback", Span::mixed_site());
         // The body is identical for both async styles; only the method signature and how the
         // future is produced differ.
+        let call_result = Ident::new("call_result", Span::mixed_site());
         let uniffi_call = quote! {
             let #vtable = #vtable_cell.get();
-            ::uniffi::foreign_async_call::<_, #return_ty, crate::UniFfiTag>(
+            let #call_result = ::uniffi::foreign_async_call::<_, #lift_return_type>(
+                ::uniffi::foreign_future_complete::<#return_ty, crate::UniFfiTag>,
                 move |#future_callback, #future_callback_data, #foreign_future_dropped_callback| {
                     (#vtable.#ident)(
                         self.handle,
@@ -278,7 +283,8 @@ fn gen_method_impl(sig: &FnSignature, vtable_cell: &Ident) -> syn::Result<TokenS
                         #future_callback_data,
                         #foreign_future_dropped_callback
                     );
-            }).await
+            }).await;
+            #lift_foreign_return(#call_result.return_value, #call_result.call_status)
         };
         if *desugared_async {
             // The trait declares the method by hand as a boxed future, so its signature is

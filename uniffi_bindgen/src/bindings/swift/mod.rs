@@ -111,26 +111,25 @@ pub fn generate(
         }
 
         if options.format {
-            let commands_to_try = [
+            let commands_to_try: &[(&str, &[&str])] = &[
                 // Available in Xcode 16.
-                vec!["xcrun", "swift-format"],
-                // The official swift-format command name.
-                vec!["swift-format"],
-                // Shortcut for the swift-format command.
-                vec!["swift", "format"],
-                vec!["swiftformat"],
+                ("xcrun", &["swift-format", "format", "--in-place"]),
+                ("swift-format", &["format", "--in-place"]),
+                // Shortcut for the official swift-format command.
+                ("swift", &["format", "format", "--in-place"]),
+                // SwiftFormat is a different tool and formats files in place by default.
+                ("swiftformat", &[]),
             ];
-
-            let successful_output = commands_to_try.into_iter().find_map(|command| {
-                Command::new(command[0])
-                    .args(&command[1..])
+            let formatted = commands_to_try.iter().any(|(program, args)| {
+                Command::new(program)
+                    .args(*args)
                     .arg(source_file.as_str())
                     .output()
-                    .ok()
+                    .is_ok_and(|output| output.status.success())
             });
-            if successful_output.is_none() {
+            if !formatted {
                 println!(
-                    "Warning: Unable to auto-format {} using swift-format. Please make sure it is installed.",
+                    "Warning: Unable to auto-format {} using swift-format. Please make sure it is installed and works.",
                     source_file.as_str()
                 );
             }
@@ -273,5 +272,19 @@ fn apply_renames(components: &mut Vec<Component<Config>>) {
         for c in &mut *components {
             rename(&mut c.ci, &module_renames);
         }
+    }
+    update_external_modules(components);
+}
+
+// Record every crate's configured `module_name` in the other components' `external_modules`, so that
+// `separate_modules_per_crate` imports the right module for an external type.
+fn update_external_modules(components: &mut [Component<Config>]) {
+    let modules = HashMap::<String, String>::from_iter(
+        components
+            .iter()
+            .map(|c| (c.ci.crate_name().to_string(), c.config.module_name())),
+    );
+    for c in components {
+        c.config.external_modules = modules.clone();
     }
 }

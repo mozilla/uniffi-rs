@@ -13,7 +13,7 @@ use std::{
     sync::atomic::{AtomicPtr, Ordering},
 };
 
-// Cell type that stores any NonNull<T>
+/// Cell type that stores a pointer to a `T` owned by foreign code.
 #[doc(hidden)]
 pub struct UniffiForeignPointerCell<T>(AtomicPtr<T>);
 
@@ -22,16 +22,23 @@ impl<T> UniffiForeignPointerCell<T> {
         Self(AtomicPtr::new(null_mut()))
     }
 
-    pub fn set(&self, callback: NonNull<T>) {
-        self.0.store(callback.as_ptr(), Ordering::Relaxed);
+    /// Store a pointer that [Self::get] will return as a `&T`.
+    ///
+    /// # Safety
+    ///
+    /// `callback` must point to a valid `T` that is never freed.
+    pub unsafe fn set(&self, callback: NonNull<T>)
+    where
+        T: Sync,
+    {
+        self.0.store(callback.as_ptr(), Ordering::Release);
     }
 
     pub fn get(&self) -> &T {
-        unsafe {
-            NonNull::new(self.0.load(Ordering::Relaxed))
-                .expect("Foreign pointer not set.  This is likely a uniffi bug.")
-                .as_mut()
-        }
+        let ptr = NonNull::new(self.0.load(Ordering::Acquire))
+            .expect("Foreign pointer not set.  This is likely a uniffi bug.");
+        // SAFETY: `set` requires the pointer is never freed.
+        unsafe { ptr.as_ref() }
     }
 }
 
@@ -41,5 +48,7 @@ impl<T> Default for UniffiForeignPointerCell<T> {
     }
 }
 
+// The cell never owns or drops the `T`, it only hands out `&T`. `set` requires `T: Sync`, so that's
+// safe from any thread.
 unsafe impl<T> Send for UniffiForeignPointerCell<T> {}
 unsafe impl<T> Sync for UniffiForeignPointerCell<T> {}

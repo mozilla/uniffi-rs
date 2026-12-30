@@ -17,7 +17,10 @@
 //!     Future is dropped in Rust.  For languages that support it, this can be hooked up to
 //!     cancelling the async task for the method.
 
-use crate::{oneshot, LiftReturn, RustCallStatus};
+use crate::{
+    ffi::rustcalls::drop_catching_panic, oneshot, LiftReturn, RustCallStatus, RustCallStatusCode,
+};
+use std::mem::ManuallyDrop;
 
 /// Callback that's passed to a foreign async functions.
 ///
@@ -30,8 +33,37 @@ pub type ForeignFutureCallback<FfiType> =
 pub struct ForeignFutureResult<T> {
     // Note: for void returns, T is `()`, which isn't directly representable with C since it's a ZST.
     // Foreign code should treat that case as if there was no `return_value` field.
-    return_value: T,
-    call_status: RustCallStatus,
+    pub return_value: T,
+    pub call_status: RustCallStatus,
+}
+
+/// Free the result of a foreign future that nobody is going to lift
+fn free_foreign_future_result<T: LiftReturn<UT>, UT>(result: ForeignFutureResult<T::ReturnType>) {
+    let error_buf = ManuallyDrop::into_inner(result.call_status.error_buf);
+    match result.call_status.code {
+        RustCallStatusCode::Success => drop(T::try_lift_successful_return(result.return_value)),
+        RustCallStatusCode::Error => drop(T::lift_error(error_buf)),
+        // Don't lift these, `handle_callback_unexpected_error` panics by default.
+        RustCallStatusCode::UnexpectedError | RustCallStatusCode::Cancelled => error_buf.destroy(),
+    }
+}
+
+/// A foreign future's result, on its way to the Rust future
+///
+/// The FFI types have no destructors. If the Rust future was dropped before it could take the
+/// result, dropping this frees what the foreign side sent.
+struct PendingResult<FfiType> {
+    // `None` once the Rust future took the result
+    result: Option<ForeignFutureResult<FfiType>>,
+    free: fn(ForeignFutureResult<FfiType>),
+}
+
+impl<FfiType> Drop for PendingResult<FfiType> {
+    fn drop(&mut self) {
+        if let Some(result) = self.result.take() {
+            (self.free)(result);
+        }
+    }
 }
 
 /// C callback function that's called when the Rust side of a foreign future is dropped
@@ -64,15 +96,21 @@ impl Drop for ForeignFutureDroppedCallbackStruct {
 
 unsafe impl Send for ForeignFutureDroppedCallbackStruct {}
 
-pub async fn foreign_async_call<F, T, UT>(call_scaffolding_function: F) -> T
+/// Call a foreign async function and wait for its result
+///
+/// `complete_callback` must be [foreign_future_complete] for the function's return type. This isn't
+/// generic over that type, because it would then be part of the future's state, where rustc loses
+/// the `'static` bound of trait objects.
+pub async fn foreign_async_call<F, FfiType>(
+    complete_callback: ForeignFutureCallback<FfiType>,
+    call_scaffolding_function: F,
+) -> ForeignFutureResult<FfiType>
 where
-    F: FnOnce(ForeignFutureCallback<T::ReturnType>, u64, &mut ForeignFutureDroppedCallbackStruct),
-    T: LiftReturn<UT>,
+    F: FnOnce(ForeignFutureCallback<FfiType>, u64, &mut ForeignFutureDroppedCallbackStruct),
 {
     // Create a oneshot channel that will receive the result of the callback method
-    let (sender, receiver) = oneshot::channel::<ForeignFutureResult<T::ReturnType>>();
-    // Create complete callback/data from the oneshot channel
-    let complete_callback = foreign_future_complete::<T, UT>;
+    let (sender, receiver) = oneshot::channel::<PendingResult<FfiType>>();
+    // Create the complete callback data from the oneshot channel
     let complete_callback_data = sender.into_raw() as u64;
     // Create a `ForeignFutureDroppedCallback`.
     // Since this is owned by the `Future` that we're generating, when the future is dropped it
@@ -85,9 +123,9 @@ where
         complete_callback_data,
         &mut foreign_future_dropped_callback,
     );
-    // Await the result and use it to return a value
-    let result = receiver.await;
-    T::lift_foreign_return(result.return_value, result.call_status)
+    // Await the result.  The caller lifts it into the method's return type.
+    let mut pending = receiver.await;
+    pending.result.take().expect("result already taken")
 }
 
 pub extern "C" fn foreign_future_complete<T: LiftReturn<UT>, UT>(
@@ -95,7 +133,13 @@ pub extern "C" fn foreign_future_complete<T: LiftReturn<UT>, UT>(
     result: ForeignFutureResult<T::ReturnType>,
 ) {
     let channel = unsafe { oneshot::Sender::from_raw(oneshot_handle as *mut ()) };
-    channel.send(result);
+    let pending = PendingResult {
+        result: Some(result),
+        free: free_foreign_future_result::<T, UT>,
+    };
+    // If the Rust future is already gone, `send` holds the last reference to the channel and drops
+    // the result, which can panic.
+    drop_catching_panic(|| channel.send(pending));
 }
 
 #[cfg(test)]
@@ -127,7 +171,8 @@ mod test {
             let rust_future: Pin<Box<dyn Future<Output = String>>> = {
                 let callback_info = callback_info.clone();
                 let future_dropped_call_count = future_dropped_call_count.clone();
-                Box::pin(foreign_async_call::<_, String, crate::UniFfiTag>(
+                let call = foreign_async_call(
+                    foreign_future_complete::<String, crate::UniFfiTag>,
                     move |callback, data, out_dropped_callback| {
                         callback_info.set((callback, data)).unwrap();
                         *out_dropped_callback = ForeignFutureDroppedCallbackStruct {
@@ -136,7 +181,14 @@ mod test {
                             callback: Self::future_drapped_callback,
                         };
                     },
-                ))
+                );
+                Box::pin(async move {
+                    let result = call.await;
+                    <String as LiftReturn<crate::UniFfiTag>>::lift_foreign_return(
+                        result.return_value,
+                        result.call_status,
+                    )
+                })
             };
             let rust_future = Some(rust_future);
             let mut mock_foreign_future = Self {

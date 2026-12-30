@@ -20,17 +20,26 @@ pub fn generate_bindings(temp_dir: &Utf8Path) {
 }
 
 /// Build a .jar file in the tempdir from the generated sources
-pub fn build_jar(temp_dir: &Utf8Path, jar_filename: &str, globspec: &str) -> Utf8PathBuf {
+///
+/// Each globspec is resolved relative to `temp_dir`. The shared `uniffi/Uniffi.kt`
+/// source is always included.
+pub fn build_jar(temp_dir: &Utf8Path, jar_filename: &str, globspecs: &[&str]) -> Utf8PathBuf {
     let jar_file = temp_dir.join(jar_filename);
-    let glob_spec = temp_dir.join(globspec);
-    let mut sources = glob::glob(glob_spec.as_str())
-        .unwrap()
-        .flatten()
-        .map(|p| String::from(p.to_string_lossy()))
+    let mut sources = globspecs
+        .iter()
+        .flat_map(|globspec| {
+            let glob_spec = temp_dir.join(*globspec);
+            glob::glob(glob_spec.as_str())
+                .unwrap()
+                .flatten()
+                .map(|p| String::from(p.to_string_lossy()))
+        })
         .collect::<Vec<String>>();
     if sources.is_empty() {
-        panic!("No sources found ({glob_spec})");
+        panic!("No sources found ({globspecs:?})");
     }
+    sources.sort();
+    sources.dedup();
     let uniffi_package = temp_dir.join("uniffi/Uniffi.kt").to_string();
     if !sources.contains(&uniffi_package) {
         sources.push(uniffi_package);

@@ -190,6 +190,8 @@ pub enum Error {
     },
     #[error(transparent)]
     InnerError { error: Inner },
+    #[error("Message: {message:?}")]
+    Message { message: Option<String> },
 }
 
 #[uniffi::export]
@@ -216,6 +218,10 @@ fn oops_enum(i: u16) -> Result<(), Error> {
         Err(Error::InnerError {
             error: Inner::CaseA("inner".to_string()),
         })
+    } else if i == 6 {
+        Err(Error::Message {
+            message: Some("the message".to_string()),
+        })
     } else {
         panic!("unknown variant {i}")
     }
@@ -228,6 +234,8 @@ pub enum TupleError {
     Oops(String),
     #[error("Value {0}")]
     Value(u16),
+    #[error("Missing {0:?} {1:?}")]
+    Missing(Vec<String>, Option<u16>),
 }
 
 #[uniffi::export]
@@ -236,6 +244,8 @@ fn oops_tuple(i: u16) -> Result<(), TupleError> {
         Err(TupleError::Oops("oops".to_string()))
     } else if i == 1 {
         Err(TupleError::Value(i))
+    } else if i == 2 {
+        Err(TupleError::Missing(vec!["a.txt".to_string()], None))
     } else {
         panic!("unknown variant {i}")
     }

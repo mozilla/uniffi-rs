@@ -28,7 +28,7 @@ unsafe extern "system" fn Java_{{ package.jni_symbol_name() }}_uniffi_Scaffoldin
                 ::std::sync::Arc::from_raw(ptr)
             };
 
-            if uniffi_future.scheduler.lock().unwrap().is_cancelled() {
+            if uniffi_future.scheduler.is_cancelled() {
                 uniffi::trace!("RustFuture::poll: cancelled");
                 return Ok(UNIFFI_RUST_FUTURE_CANCELLED);
             }
@@ -87,7 +87,7 @@ unsafe extern "system" fn Java_{{ package.jni_symbol_name() }}_uniffi_Scaffoldin
                     let continuation = UniffiRustFutureContinutation {
                         continuation: ((**uniffi_env).v1_2.NewGlobalRef)(uniffi_env, continuation),
                     };
-                    uniffi_future.scheduler.lock().unwrap().store(continuation);
+                    uniffi_future.scheduler.store(continuation);
                     Ok(UNIFFI_RUST_FUTURE_PENDING)
                 }
             }
@@ -106,7 +106,7 @@ unsafe extern "system" fn Java_{{ package.jni_symbol_name() }}_uniffi_Scaffoldin
     // We assume the Kotlin side of the FFI sent us a future handle
     unsafe {
         let ptr = ::std::ptr::with_exposed_provenance::<UniffiRustFuture<{{ rust_result.return_type_rs() }}>>(uniffi_future_handle as usize);
-        (*ptr).scheduler.lock().unwrap().cancel();
+        (*ptr).scheduler.cancel();
     };
 }
 

@@ -30,8 +30,11 @@ pub fn docstring(
     };
     let docstring = textwrap::dedent(docstring);
     let indent = " ".repeat(indent);
-    // Escape triple quotes to avoid syntax error
-    let escaped = docstring.replace(r#"""""#, r#"\"\"\""#);
+    // Escape backslashes so that things like `\u` or `\N` aren't read as escape sequences,
+    // then triple quotes to avoid ending the docstring early.
+    let escaped = docstring
+        .replace('\\', r"\\")
+        .replace(r#"""""#, r#"\"\"\""#);
     let indented = textwrap::indent(&escaped, &indent);
     Ok(format!("\"\"\"\n{indented}\n\"\"\"\n{indent}"))
 }

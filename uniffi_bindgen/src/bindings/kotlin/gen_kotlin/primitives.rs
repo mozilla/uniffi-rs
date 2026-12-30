@@ -9,6 +9,22 @@ use crate::{
     Result,
 };
 
+/// Render a string as a double-quoted Kotlin literal.
+///
+/// `$` would start a template. The only escape for an arbitrary character is `\uXXXX`.
+fn string_literal(s: &str) -> String {
+    let mut literal = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' | '\\' | '$' => literal.extend(['\\', c]),
+            c if c.is_control() => literal.push_str(&format!("\\u{:04x}", c as u32)),
+            c => literal.push(c),
+        }
+    }
+    literal.push('"');
+    literal
+}
+
 fn render_literal(literal: &Literal, _ci: &ComponentInterface) -> Result<String> {
     fn typed_number(type_: &Type, num_str: String) -> Result<String> {
         let unwrapped_type = match type_ {
@@ -31,7 +47,7 @@ fn render_literal(literal: &Literal, _ci: &ComponentInterface) -> Result<String>
 
     match literal {
         Literal::Boolean(v) => Ok(format!("{v}")),
-        Literal::String(s) => Ok(format!("\"{s}\"")),
+        Literal::String(s) => Ok(string_literal(s)),
         Literal::Int(i, radix, type_) => typed_number(
             type_,
             match radix {

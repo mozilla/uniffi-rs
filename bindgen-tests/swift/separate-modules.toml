@@ -1,0 +1,3 @@
+# Global config for running the tests with each crate's bindings in a Swift module of its own.
+[defaults.bindings.swift]
+separate_modules_per_crate = true

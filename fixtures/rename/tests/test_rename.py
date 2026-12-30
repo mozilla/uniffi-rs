@@ -12,6 +12,7 @@ class TestRename(unittest.TestCase):
         # Test renamed record
         record = RenamedRecord(renamed_field=42)
         self.assertEqual(record.renamed_field, 42)
+        self.assertEqual(repr(record), "Record { item: 42 }")
 
         # Test renamed enum
         enum1 = RenamedEnum.RENAMED_VARIANT()
@@ -27,6 +28,14 @@ class TestRename(unittest.TestCase):
         obj = RenamedObject.renamed_constructor(123)
         self.assertIsInstance(obj, RenamedObject)
         self.assertEqual(obj.renamed_method(), 123)
+        self.assertEqual(repr(obj), "Object { value: 123 }")
+        self.assertEqual(str(obj), "Object(123)")
+        same = RenamedObject.renamed_constructor(123)
+        greater = RenamedObject.renamed_constructor(124)
+        self.assertEqual(obj, same)
+        self.assertNotEqual(obj, greater)
+        self.assertLess(obj, greater)
+        self.assertEqual(hash(obj), hash(same))
 
         # Test renamed error type exists
         self.assertTrue(hasattr(RenamedError, 'RenamedErrorVariant'))

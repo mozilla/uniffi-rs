@@ -5,6 +5,8 @@ from datetime import datetime, timedelta, timezone
 class TestTime(unittest.TestCase):
     def test_bytes(self):
         self.assertEqual(roundtrip_bytes(b'test-data'), b'test-data')
+        self.assertEqual(roundtrip_bytes(bytearray(b'test-data')), b'test-data')
+        self.assertEqual(roundtrip_bytes(memoryview(b'test-data')), b'test-data')
 
     def test_zero_copy_bytes(self):
         # Zero-copy &[u8]. Accepts both bytes and bytearray.

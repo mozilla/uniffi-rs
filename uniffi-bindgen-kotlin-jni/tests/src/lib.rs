@@ -128,6 +128,35 @@ mod test {
         run_tests(test_dir(), "tests/udl.kts");
     }
 
+    #[test]
+    fn test_shared_package_jar() {
+        // The shared package must also compile when no user packages are available.
+        uniffi_bindgen_kotlin_jni::test_util::build_jar(
+            test_dir(),
+            "shared.jar",
+            &["uniffi/Uniffi.kt"],
+        );
+    }
+
+    #[test]
+    fn test_package_subset_jars() {
+        // Mid-types depends on external types. Adding uniffi-bindgen-tests
+        // would reproduce the full jar that test_dir() already builds.
+        uniffi_bindgen_kotlin_jni::test_util::build_jar(
+            test_dir(),
+            "external_types.jar",
+            &["uniffi/ext_types_renamed/**/*.kt"],
+        );
+        uniffi_bindgen_kotlin_jni::test_util::build_jar(
+            test_dir(),
+            "mid_types.jar",
+            &[
+                "uniffi/ext_types_renamed/**/*.kt",
+                "uniffi/uniffi_bindgen_tests_mid_types/**/*.kt",
+            ],
+        );
+    }
+
     fn test_dir() -> &'static Utf8Path {
         static TEST_TEMPDIR: OnceLock<Utf8PathBuf> = OnceLock::new();
         TEST_TEMPDIR.get_or_init(|| {
@@ -142,7 +171,7 @@ mod test {
             uniffi_bindgen_kotlin_jni::test_util::build_jar(
                 &temp_dir,
                 "uniffi_bindgen_tests.jar",
-                "uniffi/**/*.kt",
+                &["uniffi/**/*.kt"],
             );
             temp_dir
         })

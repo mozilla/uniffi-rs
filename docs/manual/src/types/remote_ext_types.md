@@ -168,9 +168,9 @@ rust-crate-name = "kotlin.package.name"
 
 ### Swift
 
-For Swift, you must compile all generated `.swift` files together in a single
-module since the generate code expects that it can access external types
-without importing them.
+Make sure you follow the build guidance in
+[Compiling a Swift module](../swift/module.md#projects-with-several-crates). If not, you will get
+errors like `cannot find type 'X' in scope` when using external types.
 
 ### Ruby
 
