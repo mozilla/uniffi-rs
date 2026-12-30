@@ -23,7 +23,7 @@ fileprivate struct {{ trait_impl }} {
             }
         },
         {%- for (ffi_callback, meth) in vtable_methods %}
-        {{ meth.name()|fn_name }}: { (
+        {{ meth.name()|vtable_field_name(vtable_struct.fields()) }}: { (
             {%- for arg in ffi_callback.arguments() %}
             {{ arg.name()|var_name }}: {{ arg.type_().borrow()|ffi_type_name }}{% if !loop.last || ffi_callback.has_rust_call_status_arg() %},{% endif %}
             {%- endfor -%}
