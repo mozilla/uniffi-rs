@@ -13,6 +13,16 @@ imports = ["java.nio.ByteBuffer"]
 lift = "mapOf(\"value\" to {})"
 lower = "{}[\"value\"]!!"
 
+[bindings.kotlin.custom_types.CustomType5]
+type_name = "Int"
+lift = "{}.toInt()"
+lower = "{}.toLong()"
+
+[bindings.kotlin.custom_types.CustomType6]
+type_name = "java.math.BigInteger"
+lift = "java.math.BigInteger.valueOf({})"
+lower = "{}.toLong()"
+
 [bindings.python.custom_types.CustomType2]
 # Use `dict` as our custom type wrapper, since we can use it without having to import any types
 type_name = "dict[str, str]"

@@ -50,6 +50,27 @@ uniffi::custom_type!(CustomType3, Arc<CustomTypeInterface>, {
     lower: |custom| CustomTypeInterface::new(custom.0),
 });
 
+// Custom types that wrap signed ints.
+//
+// Kotlin uses `Int` for the first 2, one by default and one with a config, and a class from another
+// package for the third.
+pub struct CustomType4(i32);
+pub struct CustomType5(i64);
+pub struct CustomType6(i64);
+
+uniffi::custom_type!(CustomType4, i32, {
+    try_lift: |val| Ok(CustomType4(val)),
+    lower: |custom| custom.0,
+});
+uniffi::custom_type!(CustomType5, i64, {
+    try_lift: |val| Ok(CustomType5(val)),
+    lower: |custom| custom.0,
+});
+uniffi::custom_type!(CustomType6, i64, {
+    try_lift: |val| Ok(CustomType6(val)),
+    lower: |custom| custom.0,
+});
+
 #[uniffi::export]
 pub fn roundtrip_custom_type1(custom1: CustomType1) -> CustomType1 {
     custom1
@@ -78,6 +99,21 @@ pub fn roundtrip_custom_type2_opt(custom2: Option<CustomType2>) -> Option<Custom
 #[uniffi::export]
 pub fn roundtrip_custom_type3_opt(custom3: Option<CustomType3>) -> Option<CustomType3> {
     custom3
+}
+
+#[uniffi::export]
+pub fn roundtrip_custom_type4_opt(custom4: Option<CustomType4>) -> Option<CustomType4> {
+    custom4
+}
+
+#[uniffi::export]
+pub fn roundtrip_custom_type5_opt(custom5: Option<CustomType5>) -> Option<CustomType5> {
+    custom5
+}
+
+#[uniffi::export]
+pub fn roundtrip_custom_type6_opt(custom6: Option<CustomType6>) -> Option<CustomType6> {
+    custom6
 }
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]

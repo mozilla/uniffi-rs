@@ -32,10 +32,16 @@ class TestEnums < Test::Unit::TestCase
     assert_equal 100, UniffiBindgenTests.roundtrip_custom_type1_opt(100)
     assert_equal({ 'value' => 200 }, UniffiBindgenTests.roundtrip_custom_type2_opt({ 'value' => 200 }))
     assert_equal(67, UniffiBindgenTests.roundtrip_custom_type3_opt(iface).get_value())
+    assert_equal 67, UniffiBindgenTests.roundtrip_custom_type4_opt(67)
+    assert_equal 67, UniffiBindgenTests.roundtrip_custom_type5_opt(67)
+    assert_equal 67, UniffiBindgenTests.roundtrip_custom_type6_opt(67)
 
     assert_equal nil, UniffiBindgenTests.roundtrip_custom_type1_opt(nil)
     assert_equal nil, UniffiBindgenTests.roundtrip_custom_type2_opt(nil)
     assert_equal nil, UniffiBindgenTests.roundtrip_custom_type3_opt(nil)
+    assert_equal nil, UniffiBindgenTests.roundtrip_custom_type4_opt(nil)
+    assert_equal nil, UniffiBindgenTests.roundtrip_custom_type5_opt(nil)
+    assert_equal nil, UniffiBindgenTests.roundtrip_custom_type6_opt(nil)
   end
 
   def test_error_casting

@@ -21,10 +21,16 @@ class TestCustomTypes(unittest.TestCase):
         self.assertEqual(roundtrip_custom_type1_opt(100), 100)
         self.assertEqual(roundtrip_custom_type2_opt({ "value": 200 }), { "value": 200 })
         self.assertEqual(roundtrip_custom_type3_opt(i).get_value(), 67)
+        self.assertEqual(roundtrip_custom_type4_opt(67), 67)
+        self.assertEqual(roundtrip_custom_type5_opt(67), 67)
+        self.assertEqual(roundtrip_custom_type6_opt(67), 67)
 
         self.assertEqual(roundtrip_custom_type1_opt(None), None)
         self.assertEqual(roundtrip_custom_type2_opt(None), None)
         self.assertEqual(roundtrip_custom_type3_opt(None), None)
+        self.assertEqual(roundtrip_custom_type4_opt(None), None)
+        self.assertEqual(roundtrip_custom_type5_opt(None), None)
+        self.assertEqual(roundtrip_custom_type6_opt(None), None)
 
     def generated_lines(self):
         import test_package.uniffi_bindgen_tests as module

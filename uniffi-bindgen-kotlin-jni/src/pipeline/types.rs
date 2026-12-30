@@ -168,7 +168,7 @@ fn jni_signature(ty: &Type, nullable: bool, context: &Context) -> Result<String>
             // Nullable primitives are passed as the boxed versions of themselves
             Type::Int8 => return Ok("Ljava/lang/Byte;".into()),
             Type::Int16 => return Ok("Ljava/lang/Short;".into()),
-            Type::Int32 => return Ok("Ljava/lang/Int;".into()),
+            Type::Int32 => return Ok("Ljava/lang/Integer;".into()),
             Type::Int64 => return Ok("Ljava/lang/Long;".into()),
             Type::Float32 => return Ok("Ljava/lang/Float;".into()),
             Type::Float64 => return Ok("Ljava/lang/Double;".into()),
@@ -235,7 +235,7 @@ fn custom_type_jni_signature(
             // Nullable primitives are passed as the boxed versions of themselves
             "Byte" => return Ok("Ljava/lang/Byte;".into()),
             "Short" => return Ok("Ljava/lang/Short;".into()),
-            "Int" => return Ok("Ljava/lang/Int;".into()),
+            "Int" => return Ok("Ljava/lang/Integer;".into()),
             "Long" => return Ok("Ljava/lang/Long;".into()),
             "Float" => return Ok("Ljava/lang/Float;".into()),
             "Double" => return Ok("Ljava/lang/Double;".into()),
@@ -260,10 +260,10 @@ fn custom_type_jni_signature(
         name if name.starts_with("List") => "Ljava/util/List;".into(),
         name if name.starts_with("Map") => "Ljava/util/Map;".into(),
         name if name.starts_with("Set") => "Ljava/util/Set;".into(),
-        name if name.contains(".") => format!("L{name};"),
+        name if name.contains(".") => format!("L{};", name.replace(".", "/")),
         name => {
             let package_name = context.package_name_for_namespace(namespace)?;
-            format!("L{package_name}.{name};")
+            format!("L{}/{name};", package_name.replace(".", "/"))
         }
     })
 }
