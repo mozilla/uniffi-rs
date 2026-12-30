@@ -39,7 +39,7 @@ sealed class {{ type_name }}
     {# error types always have use `class` for their variants #}
     class {{ v.name_kt }}(
         {%- for f in v.fields -%}
-        val {{ f.name_kt() }}: {{ f.ty.type_kt }}
+        {% if f.name_kt() == "`message`" %}override {% endif %}val {{ f.name_kt() }}: {{ f.ty.type_kt }}
         {%- if let Some(default) = f.default %} = {{ default.default_kt }}{% endif %},
         {%- endfor -%}
     ) : {{ type_name }}()
