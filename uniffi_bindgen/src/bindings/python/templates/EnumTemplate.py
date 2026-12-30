@@ -42,13 +42,13 @@ class {{ type_name }}:
     # For each variant, we have `is_NAME` and `is_name` methods for easily checking
     # whether an instance is that variant.
     {%- for variant in e.variants %}
-    def is_{{ variant.name }}(self) -> bool:
-        return isinstance(self, {{ type_name }}.{{ variant.name }})
+    def is_{{ variant.name }}(self) -> _uniffi_builtins.bool:
+        return _uniffi_builtins.isinstance(self, {{ type_name }}.{{ variant.name }})
 
     {#- We used to think we used `is_NAME` but did `is_name` instead. In #2270 we decided to do both. #}
     {%- if variant.name != variant.name.to_snake_case() %}
-    def is_{{ variant.name.to_snake_case() }}(self) -> bool:
-        return isinstance(self, {{ type_name }}.{{ variant.name }})
+    def is_{{ variant.name.to_snake_case() }}(self) -> _uniffi_builtins.bool:
+        return _uniffi_builtins.isinstance(self, {{ type_name }}.{{ variant.name }})
     {%- endif %}
     {%- endfor %}
 
@@ -69,8 +69,8 @@ class {{ variant.class_name_py }}({{ type_name }}):
 
 {%-  if variant.has_unnamed_fields() %}
     def __init__(self, *values):
-        if len(values) != {{ variant.fields.len() }}:
-            raise TypeError(f"Expected {{ variant.fields.len() }} arguments, found {len(values)}")
+        if _uniffi_builtins.len(values) != {{ variant.fields.len() }}:
+            raise TypeError(f"Expected {{ variant.fields.len() }} arguments, found {_uniffi_builtins.len(values)}")
         self._values = values
 
     def __getitem__(self, index):
@@ -97,7 +97,7 @@ class {{ variant.class_name_py }}({{ type_name }}):
 
 {%-     if uniffi_trait_methods.eq_eq.is_none() %}
     def __eq__(self, other):
-        if not isinstance(other, {{ type_name }}):
+        if not _uniffi_builtins.isinstance(other, {{ type_name }}):
             return NotImplemented
         if not other.is_{{ variant.name }}():
             return False
@@ -139,7 +139,7 @@ class {{ variant.class_name_py }}({{ type_name }}):
 {%-     endif %}
 {%-     if uniffi_trait_methods.eq_eq.is_none() %}
     def __eq__(self, other):
-        if not isinstance(other, {{ type_name }}):
+        if not _uniffi_builtins.isinstance(other, {{ type_name }}):
             return NotImplemented
         if not other.is_{{ variant.name }}():
             return False

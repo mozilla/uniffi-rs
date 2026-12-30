@@ -66,7 +66,7 @@ pub fn render_literal(lit: &general::Literal, context: &Context) -> Result<Strin
         general::Literal::String(s) => string_literal(s),
         // https://docs.python.org/3/reference/lexical_analysis.html#integer-literals
         general::Literal::Int(i, radix, _) => match radix {
-            Radix::Octal => format!("int(0o{i:o})"),
+            Radix::Octal => format!("0o{i:o}"),
             Radix::Decimal => format!("{i}"),
             Radix::Hexadecimal => format!("{i:#x}"),
         },

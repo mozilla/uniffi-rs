@@ -1,0 +1,23 @@
+[package]
+name = "uniffi-fixture-keywords-ruby"
+version = "0.22.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["lib", "cdylib"]
+name = "uniffi_keywords_ruby"
+
+[dependencies]
+async-trait = "0.1"
+thiserror = "2"
+uniffi = { workspace = true }
+
+[build-dependencies]
+uniffi = { workspace = true, features = ["build"] }
+
+[dev-dependencies]
+uniffi = { workspace = true, features = ["bindgen-tests"] }
+
+[features]
+ffi-trace = ["uniffi/ffi-trace"]

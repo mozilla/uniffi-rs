@@ -6,7 +6,7 @@ class {{ set.self_type.ffi_converter_name }}(_UniffiConverterRustBuffer):
 
     @classmethod
     def write(cls, value, buf):
-        buf.write_i32(len(value))
+        buf.write_i32(_uniffi_builtins.len(value))
         for item in value:
             {{ set.inner.ffi_converter_name }}.write(item, buf)
 
@@ -17,5 +17,5 @@ class {{ set.self_type.ffi_converter_name }}(_UniffiConverterRustBuffer):
             raise InternalError("Unexpected negative set size")
 
         return {
-            {{ set.inner.ffi_converter_name }}.read(buf) for i in range(count)
+            {{ set.inner.ffi_converter_name }}.read(buf) for i in _uniffi_builtins.range(count)
         }

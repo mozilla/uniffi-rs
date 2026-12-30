@@ -12,3 +12,10 @@ If you name a variable something like `result` the code will probably work initi
 Then it will break later on when a user decides to define a function with a parameter named `result`.
 
 Note: this doesn't apply to items that we want to expose, for example users may want to catch `InternalError` so doesn't get the `Uniffi` prefix.
+
+## Builtins
+
+The exported items live in the same module as the generated code, so a user-defined function named `len` replaces the Python builtin for everything in that module.
+Call builtins through `_uniffi_builtins`, for example `_uniffi_builtins.len(value)` rather than `len(value)`.
+This includes builtin types in annotations, such as `_uniffi_builtins.int` or `_uniffi_builtins.str`.
+`super()` is the exception: it needs to be called by that name, and Rust doesn't allow functions named `super`.

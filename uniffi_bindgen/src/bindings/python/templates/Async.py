@@ -81,11 +81,11 @@ def _uniffi_trait_interface_call_async(make_call, uniffi_out_dropped_callback, h
         try:
             call_result = await make_call()
         except Exception as e:
-            print("UniFFI: Unhandled exception in trait interface call", file=sys.stderr)
+            _uniffi_builtins.print("UniFFI: Unhandled exception in trait interface call", file=sys.stderr)
             traceback.print_exc(file=sys.stderr)
             handle_error(
                 _UniffiRustCallStatus.CALL_UNEXPECTED_ERROR,
-                {{ builtin_types.string.ffi_converter_name }}.lower(repr(e)),
+                {{ builtin_types.string.ffi_converter_name }}.lower(_uniffi_builtins.repr(e)),
             )
         else:
             handle_success(call_result)
@@ -109,11 +109,11 @@ def _uniffi_trait_interface_call_async_with_error(make_call, uniffi_out_dropped_
             else:
                 handle_success(call_result)
         except Exception as e:
-            print("UniFFI: Unhandled exception in trait interface call", file=sys.stderr)
+            _uniffi_builtins.print("UniFFI: Unhandled exception in trait interface call", file=sys.stderr)
             traceback.print_exc(file=sys.stderr)
             handle_error(
                 _UniffiRustCallStatus.CALL_UNEXPECTED_ERROR,
-                {{ builtin_types.string.ffi_converter_name }}.lower(repr(e)),
+                {{ builtin_types.string.ffi_converter_name }}.lower(_uniffi_builtins.repr(e)),
             )
     eventloop = _uniffi_get_event_loop()
     task = asyncio.run_coroutine_threadsafe(make_call_and_call_callback(), eventloop)

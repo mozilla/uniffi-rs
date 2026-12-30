@@ -1,0 +1,26 @@
+namespace keywords_ruby {
+    u32 def(u32 class);
+    KeywordRecord roundtrip_record(KeywordRecord value);
+    KeywordEnum roundtrip_enum(KeywordEnum value);
+    [Throws=KeywordError]
+    void fail_with_keyword();
+};
+
+interface KeywordObject {
+    constructor();
+    u32 begin(u32 def);
+};
+
+dictionary KeywordRecord {
+    u32 end;
+};
+
+enum KeywordEnum {
+    "class",
+    "def",
+};
+
+[Error]
+interface KeywordError {
+    begin(u32 class);
+};

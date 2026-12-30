@@ -21,7 +21,7 @@ def __str__(self) -> {{ callable.return_type.type_name }}:
 {%-    let callable = eq.callable %}
 # The Rust `Eq::eq` implementation.
 def __eq__(self, other: object) -> {{ callable.return_type.type_name }}:
-    if not isinstance(other, {{ callable.self_type().unwrap().type_name }}):
+    if not _uniffi_builtins.isinstance(other, {{ callable.self_type().unwrap().type_name }}):
         return NotImplemented
 
     {% filter indent(4) -%}
@@ -32,7 +32,7 @@ def __eq__(self, other: object) -> {{ callable.return_type.type_name }}:
 {%-    let callable = ne.callable %}
 # The Rust `Eq::ne` implementation.
 def __ne__(self, other: object) -> {{ callable.return_type.type_name }}:
-    if not isinstance(other, {{ callable.self_type().unwrap().type_name }}):
+    if not _uniffi_builtins.isinstance(other, {{ callable.self_type().unwrap().type_name }}):
         return NotImplemented
     {% filter indent(4) -%}
     {% include "CallableBody.py" -%}
@@ -58,15 +58,15 @@ def __rust_cmp__(self, other) -> {{ callable.return_type.type_name }}:
     {% include "CallableBody.py" -%}
     {% endfilter %}
 
-def __lt__(self, other) -> bool:
+def __lt__(self, other) -> _uniffi_builtins.bool:
     return self.__rust_cmp__(other) < 0
 
-def __le__(self, other) -> bool:
+def __le__(self, other) -> _uniffi_builtins.bool:
     return self.__rust_cmp__(other) <= 0
 
-def __gt__(self, other) -> bool:
+def __gt__(self, other) -> _uniffi_builtins.bool:
     return self.__rust_cmp__(other) > 0
 
-def __ge__(self, other) -> bool:
+def __ge__(self, other) -> _uniffi_builtins.bool:
     return self.__rust_cmp__(other) >= 0
 {%- endif %}
