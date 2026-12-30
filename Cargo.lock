@@ -1833,6 +1833,7 @@ version = "0.31.0"
 dependencies = [
  "async-trait",
  "camino",
+ "futures",
  "glob",
  "thiserror",
  "uniffi",
