@@ -15,14 +15,14 @@
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct {{ ffi_converter_name }} {
+{{ config.isolation_override() }}fileprivate struct {{ ffi_converter_name }} {
     fileprivate static let handleMap = UniffiHandleMap<{{ type_name }}>()
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-extension {{ ffi_converter_name }} : FfiConverter {
+{{ config.isolation_override() }}extension {{ ffi_converter_name }} : FfiConverter {
     typealias SwiftType = {{ type_name }}
     typealias FfiType = UInt64
 
@@ -63,13 +63,13 @@ an external type by another crate.
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func {{ ffi_converter_name }}_lift(_ handle: UInt64) throws -> {{ type_name }} {
+{{ config.isolation_override() }}public func {{ ffi_converter_name }}_lift(_ handle: UInt64) throws -> {{ type_name }} {
     return try {{ ffi_converter_name }}.lift(handle)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-@Sendable public func {{ ffi_converter_name }}_lower(_ v: {{ type_name }}) -> UInt64 {
+@Sendable {{ config.isolation_override() }}public func {{ ffi_converter_name }}_lower(_ v: {{ type_name }}) -> UInt64 {
     return {{ ffi_converter_name }}.lower(v)
 }

@@ -9,7 +9,7 @@ public typealias {{ type_name }} = {{ builtin|type_name }}
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct FfiConverterType{{ name }}: FfiConverter {
+{{ config.isolation_override() }}public struct FfiConverterType{{ name }}: FfiConverter {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> {{ type_name }} {
         return try {{ builtin|read_fn }}(from: &buf)
     }
@@ -46,7 +46,7 @@ public typealias {{ type_name }} = {{ concrete_type_name }}
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct FfiConverterType{{ name }}: FfiConverter {
+{{ self.config.isolation_override() }}public struct FfiConverterType{{ name }}: FfiConverter {
     {#- Custom type config supplied, use it to convert the builtin type #}
 
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> {{ type_name }} {
@@ -79,14 +79,14 @@ an external type by another crate.
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterType{{ name }}_lift(_ value: {{ ffi_type_name }}) throws -> {{ type_name }} {
+{{ config.isolation_override() }}public func FfiConverterType{{ name }}_lift(_ value: {{ ffi_type_name }}) throws -> {{ type_name }} {
     return try FfiConverterType{{ name }}.lift(value)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-@Sendable public func FfiConverterType{{ name }}_lower(_ value: {{ type_name }}) -> {{ ffi_type_name }} {
+@Sendable {{ config.isolation_override() }}public func FfiConverterType{{ name }}_lower(_ value: {{ type_name }}) -> {{ ffi_type_name }} {
     return FfiConverterType{{ name }}.lower(value)
 }
 

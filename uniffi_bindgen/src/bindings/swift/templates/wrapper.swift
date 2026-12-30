@@ -35,14 +35,14 @@ import {{ module_name }}
 {%- include "TopLevelFunctionTemplate.swift" %}
 {%- endfor %}
 
-private enum InitializationResult {
+{{ config.isolation_override() }}private enum InitializationResult {
     case ok
     case contractVersionMismatch
     case apiChecksumMismatch
 }
 // Use a global variable to perform the versioning checks. Swift ensures that
 // the code inside is only computed once.
-private let initializationResult: InitializationResult = {
+{{ config.isolation_override() }}private let initializationResult: InitializationResult = {
     // Get the bindings contract version from our ComponentInterface
     let bindings_contract_version = {{ ci.uniffi_contract_version() }}
     // Get the scaffolding contract version by calling the into the dylib
@@ -68,7 +68,7 @@ private let initializationResult: InitializationResult = {
 
 // Make the ensure init function public so that other modules which have external type references to
 // our types can call it.
-public func {{ ensure_init_fn_name }}() {
+{{ config.isolation_override() }}public func {{ ensure_init_fn_name }}() {
     switch initializationResult {
     case .ok:
         break
