@@ -63,7 +63,11 @@ class {{ type_name }}:
 
 # Each enum variant is a nested class of the enum itself.
 {% for variant in e.variants -%}
+{% if e.frozen -%}
+@dataclass(frozen=True, eq=False)
+{% else -%}
 @dataclass
+{% endif -%}
 class {{ variant.class_name_py }}({{ type_name }}):
     {{ variant.docstring|docstring(8) -}}
 
@@ -71,7 +75,12 @@ class {{ variant.class_name_py }}({{ type_name }}):
     def __init__(self, *values):
         if len(values) != {{ variant.fields.len() }}:
             raise TypeError(f"Expected {{ variant.fields.len() }} arguments, found {len(values)}")
+        {%- if e.frozen %}
+        self._values: typing.Tuple[{% if variant.fields.is_empty() %}(){% else %}{% for field in variant.fields %}{{ field.type_annotation }}{% if !loop.last %}, {% endif %}{% endfor %}{% endif %}]
+        _uniffi_object_setattr(self, "_values", values)
+        {%- else %}
         self._values = values
+        {%- endif %}
 
     def __getitem__(self, index):
         return self._values[index]
@@ -102,6 +111,13 @@ class {{ variant.class_name_py }}({{ type_name }}):
         if not other.is_{{ variant.name }}():
             return False
         return self._values == other._values
+
+{%-         if e.frozen && uniffi_trait_methods.hash_hash.is_none() %}
+
+    def __hash__(self):
+        {#- Not `hash()`, which an exported function could shadow. #}
+        return ("{{ variant.name }}", self._values).__hash__()
+{%-         endif %}
 {%-     endif %}
 
 {%-  else %}
@@ -113,15 +129,36 @@ class {{ variant.class_name_py }}({{ type_name }}):
     {%- for field in variant.fields %}
         {%- match field.default %}
         {%- when None %}
+        {%- if e.frozen %}
+        self.{{ field.name }}: {{ field.type_annotation }}
+        _uniffi_object_setattr(self, "{{ field.name }}", {{ field.name }})
+        {%- else %}
         self.{{ field.name }} = {{ field.name }}
+        {%- endif %}
         {%- when Some(default) %}
         {%- if default.is_arg_literal() %}
-        self.{{ field.name }} = {{ field.name }}
+        {%- if e.frozen %}
+        self.{{ field.name }}: {{ field.type_annotation }}
+        _uniffi_object_setattr(self, "{{ field.name }}", {{ field.name }})
         {%- else %}
+        self.{{ field.name }} = {{ field.name }}
+        {%- endif %}
+        {%- else %}
+        {%- if e.frozen %}
+        self.{{ field.name }}: {{ field.type_annotation }}
+        {%- endif %}
         if {{ field.name }} is {{ default.arg_literal }}:
+            {%- if e.frozen %}
+            _uniffi_object_setattr(self, "{{ field.name }}", {{ default.py_default }})
+            {%- else %}
             self.{{ field.name }} = {{ default.py_default }}
+            {%- endif %}
         else:
+            {%- if e.frozen %}
+            _uniffi_object_setattr(self, "{{ field.name }}", {{ field.name }})
+            {%- else %}
             self.{{ field.name }} = {{ field.name }}
+            {%- endif %}
         {%- endif %}
         {%- endmatch %}
         {# not sure what to do with docstrings - see #2552, suggests putting them after the field init #}
@@ -148,6 +185,13 @@ class {{ variant.class_name_py }}({{ type_name }}):
             return False
         {%- endfor %}
         return True
+
+{%-         if e.frozen && uniffi_trait_methods.hash_hash.is_none() %}
+
+    def __hash__(self):
+        {#- Not `hash()`, which an exported function could shadow. #}
+        return ("{{ variant.name }}", {% for field in variant.fields %}self.{{ field.name }}, {% endfor %}).__hash__()
+{%-         endif %}
 {%-     endif %}
 {%-  endif %}
 

@@ -33,6 +33,8 @@ pub struct PythonConfig {
     pub custom_types: IndexMap<String, CustomTypeConfig>,
     #[serde(default)]
     pub external_packages: IndexMap<String, String>,
+    #[serde(default)]
+    pub frozen: Vec<String>,
 }
 
 #[derive(Debug, Clone, Node, Default, Deserialize)]

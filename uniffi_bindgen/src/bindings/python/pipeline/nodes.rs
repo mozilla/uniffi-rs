@@ -303,6 +303,8 @@ pub enum Literal {
 pub struct Record {
     #[map_node(names::type_name(&self.name))]
     pub name: String,
+    #[map_node(context.config()?.frozen.iter().any(|name| name == &self.orig_name))]
+    pub frozen: bool,
     pub fields_kind: FieldsKind,
     pub fields: Vec<Field>,
     pub docstring: Option<String>,
@@ -331,6 +333,7 @@ pub struct Field {
 #[map_node(enums::map_enum)]
 pub struct Enum {
     pub name: String,
+    pub frozen: bool,
     /// Is this a "flat" enum -- one with no associated data
     pub is_flat: bool,
     pub shape: EnumShape,

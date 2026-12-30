@@ -24,6 +24,9 @@ from dataclasses import dataclass
 # Used for default argument values
 _DEFAULT = object() # type: typing.Any
 
+_uniffi_object_type = object
+_uniffi_object_setattr = object.__setattr__
+
 {% include "RustBufferTemplate.py" %}
 {% include "Helpers.py" %}
 {% include "HandleMap.py" %}

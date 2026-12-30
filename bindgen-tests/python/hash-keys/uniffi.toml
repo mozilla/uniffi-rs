@@ -1,0 +1,19 @@
+[bindings.python]
+frozen = [
+    "Point",
+    "Empty",
+    "ObjectField",
+    "Shape",
+    "ObjectShape",
+    "ShapeWithDefaults",
+    "Nested",
+    "FrozenWithList",
+    "PointBeforeRename",
+    "ShapeBeforeRename",
+    "FrozenDefaults",
+    "ExportedEqHash",
+    "FrozenKeyError",
+    "FrozenObjectError",
+    "ExportedEq",
+    "ExportedEqEnum",
+]

@@ -20,7 +20,7 @@ def __str__(self) -> {{ callable.return_type.type_name }}:
 {%- if let Some(eq) = uniffi_trait_methods.eq_eq %}
 {%-    let callable = eq.callable %}
 # The Rust `Eq::eq` implementation.
-def __eq__(self, other: object) -> {{ callable.return_type.type_name }}:
+def __eq__(self, other: _uniffi_object_type) -> {{ callable.return_type.type_name }}:
     if not isinstance(other, {{ callable.self_type().unwrap().type_name }}):
         return NotImplemented
 
@@ -31,7 +31,7 @@ def __eq__(self, other: object) -> {{ callable.return_type.type_name }}:
 {%- if let Some(ne) = uniffi_trait_methods.eq_ne %}
 {%-    let callable = ne.callable %}
 # The Rust `Eq::ne` implementation.
-def __ne__(self, other: object) -> {{ callable.return_type.type_name }}:
+def __ne__(self, other: _uniffi_object_type) -> {{ callable.return_type.type_name }}:
     if not isinstance(other, {{ callable.self_type().unwrap().type_name }}):
         return NotImplemented
     {% filter indent(4) -%}

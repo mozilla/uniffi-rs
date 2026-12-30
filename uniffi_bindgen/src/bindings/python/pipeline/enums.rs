@@ -6,8 +6,14 @@ use super::*;
 use heck::ToUpperCamelCase;
 
 pub fn map_enum(en: general::Enum, context: &Context) -> Result<Enum> {
+    let frozen = context
+        .config()?
+        .frozen
+        .iter()
+        .any(|name| name == &en.orig_name);
     Ok(Enum {
         name: names::type_name(&en.name),
+        frozen,
         is_flat: en.is_flat,
         variants: map_variants(&en.name, en.variants, en.shape, context)?,
         shape: en.shape.map_node(context)?,

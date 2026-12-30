@@ -22,6 +22,9 @@ class {{ type_name }}:  # type: ignore
         def __repr__(self):
             return "{{ type_name }}.{{ variant_type_name }}({})".format(repr(str(self)))
     {%- else %}
+    {%- if e.frozen %}
+    @dataclass(frozen=True, eq=False)
+    {%- endif %}
     class {{ variant_type_name }}(_UniffiTemp{{ type_name }}):
         {{ variant.docstring|docstring(8) -}}
 
@@ -30,7 +33,12 @@ class {{ type_name }}:  # type: ignore
             if len(values) != {{ variant.fields.len() }}:
                 raise TypeError(f"Expected {{ variant.fields.len() }} arguments, found {len(values)}")
             super().__init__(", ".join(map(repr, values)))
+            {%- if e.frozen %}
+            self._values: typing.Tuple[{% if variant.fields.is_empty() %}(){% else %}{% for field in variant.fields %}{{ field.type_annotation }}{% if !loop.last %}, {% endif %}{% endfor %}{% endif %}]
+            _uniffi_object_setattr(self, "_values", values)
+            {%- else %}
             self._values = values
+            {%- endif %}
 
         def __getitem__(self, index):
             return self._values[index]
@@ -53,7 +61,12 @@ class {{ type_name }}:  # type: ignore
                 {%- endfor %}
             ]))
             {%- for field in variant.fields %}
+            {%- if e.frozen %}
+            self.{{ field.name }}: {{ field.type_annotation }}
+            _uniffi_object_setattr(self, "{{ field.name }}", {{ field.name }})
+            {%- else %}
             self.{{ field.name }} = {{ field.name }}
+            {%- endif %}
             {%- endfor %}
             {%- else %}
             pass
