@@ -50,7 +50,7 @@ Other tools we know of which try and solve a similarly shaped problem are:
 
 ## Third-party foreign language bindings
 
-* [Blood bindings](https://github.com/sorinirimies/uniffi-bindgen-blood): An alpha generator for UniFFI 0.33 and Blood 0.0.23, verified on Linux x86-64.
+* [Blood bindings](https://github.com/sorinirimies/uniffi-bindgen-blood): Generates Blood bindings for UniFFI 0.33, including concrete objects and blocking wrappers for async Rust APIs. Tested with Blood 0.0.23 on Linux x86-64.
 * [C bindings](https://github.com/sorinirimies/uniffi-bindgen-c): C11 headers and sources, including async functions and callback interfaces.
 * [C# bindings](https://github.com/NordSecurity/uniffi-bindgen-cs)
 * [C++ bindings](https://github.com/sorinirimies/uniffi-bindgen-cpp): C++17, including async functions and callback interfaces.
