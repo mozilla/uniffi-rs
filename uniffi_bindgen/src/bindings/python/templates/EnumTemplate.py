@@ -76,7 +76,7 @@ class {{ variant.class_name_py }}({{ type_name }}):
         if _uniffi_builtins.len(values) != {{ variant.fields.len() }}:
             raise TypeError(f"Expected {{ variant.fields.len() }} arguments, found {_uniffi_builtins.len(values)}")
         self._values: typing.Tuple[{% if variant.fields.is_empty() %}(){% else %}{% for field in variant.fields %}{{ field.type_annotation }}{% if !loop.last %}, {% endif %}{% endfor %}{% endif %}]
-        super().__setattr__("_values", values)
+        _uniffi_builtins.object.__setattr__(self, "_values", values)
 
     def __getitem__(self, index):
         return self._values[index]
@@ -129,7 +129,7 @@ class {{ variant.class_name_py }}({{ type_name }}):
             {{ field.name }} = {{ default.py_default }}
         {%- endif %}
         {%- endif %}
-        super().__setattr__("{{ field.name }}", {{ field.name }})
+        _uniffi_builtins.object.__setattr__(self, "{{ field.name }}", {{ field.name }})
         {# not sure what to do with docstrings - see #2552, suggests putting them after the field init #}
         {{ field.docstring|docstring(8) -}}
     {%- endfor %}

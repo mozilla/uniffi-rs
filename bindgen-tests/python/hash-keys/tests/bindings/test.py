@@ -17,6 +17,7 @@ from regression_python_hash_keys import (
     FrozenKeyError,
     FrozenObjectError,
     MutableShape,
+    MutableSuperFieldRecord,
     Nested,
     ObjectField,
     ObjectShape,
@@ -25,6 +26,9 @@ from regression_python_hash_keys import (
     RenamedShape,
     Shape,
     ShapeWithDefaults,
+    SuperFieldEnum,
+    SuperFieldError,
+    SuperFieldRecord,
     WithList,
 )
 
@@ -229,6 +233,40 @@ class TestObjectNameShadowing(unittest.TestCase):
             ObjectShape.TUPLE()
         error = FrozenObjectError.Named(object="shadowed")
         self.assertEqual(error.object, "shadowed")
+
+
+class TestSuperShadowing(unittest.TestCase):
+    def test_field_renamed_super(self):
+        record = SuperFieldRecord(super=1)
+        self.assertEqual(record.super, 1)
+        self.assertEqual(hash(record), hash(SuperFieldRecord(super=1)))
+        with self.assertRaises(FrozenInstanceError):
+            record.super = 2
+
+        mutable = MutableSuperFieldRecord(super=2)
+        self.assertEqual(mutable.super, 2)
+        mutable.super = 3
+        self.assertEqual(mutable.super, 3)
+
+        enum = SuperFieldEnum.NAMED(super=4)
+        self.assertEqual(enum.super, 4)
+        self.assertEqual(hash(enum), hash(SuperFieldEnum.NAMED(super=4)))
+        with self.assertRaises(FrozenInstanceError):
+            enum.super = 5
+
+        error = SuperFieldError.Named(super="named")
+        self.assertEqual(error.super, "named")
+        tuple_error = SuperFieldError.Tuple("tuple")
+        self.assertEqual(tuple_error._0, "tuple")
+
+    def test_exported_function_named_super(self):
+        self.assertEqual(keys.super(), "not the builtin")
+        self.assertEqual(Point(x=1, y=2), Point(x=1, y=2))
+        self.assertEqual(WithList(items=[1]), WithList(items=[1]))
+        self.assertEqual(MutableShape.NAMED(radius=1), MutableShape.NAMED(radius=1))
+        self.assertEqual(MutableShape.TUPLE(1), MutableShape.TUPLE(1))
+        self.assertEqual(FrozenKeyError.Tuple("message")._0, "message")
+        self.assertEqual(FrozenObjectError.Named(object="shadowed").object, "shadowed")
 
 
 if __name__ == "__main__":

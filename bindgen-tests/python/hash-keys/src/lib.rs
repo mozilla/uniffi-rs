@@ -38,6 +38,21 @@ pub enum MutableShape {
     Tuple(u32),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash, uniffi::Record)]
+pub struct SuperFieldRecord {
+    pub super_value: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, uniffi::Record)]
+pub struct MutableSuperFieldRecord {
+    pub super_value: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum SuperFieldEnum {
+    Named { super_value: u32 },
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
 pub enum ShapeWithDefaults {
     Named {
@@ -143,6 +158,23 @@ impl std::fmt::Display for FrozenObjectError {
 
 impl std::error::Error for FrozenObjectError {}
 
+#[derive(uniffi::Error, Debug)]
+pub enum SuperFieldError {
+    Named { super_value: String },
+    Tuple(String),
+}
+
+impl std::fmt::Display for SuperFieldError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Named { super_value } => write!(f, "super field error: {super_value}"),
+            Self::Tuple(message) => write!(f, "tuple error: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for SuperFieldError {}
+
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 #[uniffi::export(Eq)]
 pub enum ExportedEqEnum {
@@ -159,6 +191,11 @@ pub fn hash() -> String {
 #[uniffi::export]
 pub fn object() -> String {
     "not the builtin type".to_string()
+}
+
+#[uniffi::export]
+pub fn super_shadow() -> String {
+    "not the builtin".to_string()
 }
 
 #[uniffi::export]

@@ -19,7 +19,7 @@ class {{ rec.self_type.type_name }}:
             {{ field.name }} = {{ default.py_default }}
         {%- endif %}
         {%- endif %}
-        super().__setattr__("{{ field.name }}", {{ field.name }})
+        _uniffi_builtins.object.__setattr__(self, "{{ field.name }}", {{ field.name }})
         {%- endfor %}
     {%- endif -%}
 

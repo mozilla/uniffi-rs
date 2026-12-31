@@ -5,6 +5,9 @@ frozen = [
     "ObjectField",
     "Shape",
     "ObjectShape",
+    "SuperFieldRecord",
+    "SuperFieldEnum",
+    "SuperFieldError",
     "ShapeWithDefaults",
     "Nested",
     "FrozenDefaultChild",
@@ -17,3 +20,10 @@ frozen = [
     "ExportedEq",
     "ExportedEqEnum",
 ]
+
+[bindings.python.rename]
+super_shadow = "super"
+"SuperFieldRecord.super_value" = "super"
+"MutableSuperFieldRecord.super_value" = "super"
+"SuperFieldEnum.Named.super_value" = "super"
+"SuperFieldError.Named.super_value" = "super"

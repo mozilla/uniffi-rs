@@ -18,4 +18,4 @@ Note: this doesn't apply to items that we want to expose, for example users may 
 The exported items live in the same module as the generated code, so a user-defined function named `len` replaces the Python builtin for everything in that module.
 Call builtins through `_uniffi_builtins`, for example `_uniffi_builtins.len(value)` rather than `len(value)`.
 This includes builtin types in annotations, such as `_uniffi_builtins.int` or `_uniffi_builtins.str`.
-`super()` is the exception: it needs to be called by that name, and Rust doesn't allow functions named `super`.
+Never call the bare `super()` convenience form: valid renames can create a field or exported function named `super` that shadows the builtin. Use `_uniffi_builtins.object.__setattr__` for generated field initialization and explicit `_uniffi_builtins.super(Class, self)` calls when exception initialization needs `super`.
