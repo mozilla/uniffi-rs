@@ -23,6 +23,12 @@ class TestOptions(unittest.TestCase):
         self.assertEqual(roundtrip_option_string(None), None)
         self.assertEqual(roundtrip_option_bool(True), True)
         self.assertEqual(roundtrip_option_bool(None), None)
+        self.assertEqual(roundtrip_option_bytes(b"\x01\x02\x03"), b"\x01\x02\x03")
+        self.assertEqual(roundtrip_option_bytes(b""), b"")
+        self.assertEqual(roundtrip_option_bytes(None), None)
+        self.assertEqual(roundtrip_option_vec_bytes([b"\x01\x02", b""]), [b"\x01\x02", b""])
+        self.assertEqual(roundtrip_option_vec_bytes([]), [])
+        self.assertEqual(roundtrip_option_vec_bytes(None), None)
         self.assertEqual(roundtrip_option_rec(OptionsRec(a=67)), OptionsRec(a=67))
         self.assertEqual(roundtrip_option_rec(None), None)
 

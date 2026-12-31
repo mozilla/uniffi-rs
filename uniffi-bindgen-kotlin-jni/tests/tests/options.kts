@@ -24,5 +24,14 @@ assert(roundtripOptionBool(true) == true);
 assert(roundtripOptionBool(null) == null);
 assert(roundtripOptionString("test-string") == "test-string");
 assert(roundtripOptionString(null) == null);
+assert(roundtripOptionBytes(byteArrayOf(1, 2, 3)).contentEquals(byteArrayOf(1, 2, 3)));
+assert(roundtripOptionBytes(byteArrayOf()).contentEquals(byteArrayOf()));
+assert(roundtripOptionBytes(null) == null);
+assert(
+    roundtripOptionVecBytes(listOf(byteArrayOf(1, 2), byteArrayOf()))!!.map { it.toList() } ==
+    listOf(listOf<Byte>(1, 2), listOf())
+);
+assert(roundtripOptionVecBytes(listOf()) == listOf<ByteArray>());
+assert(roundtripOptionVecBytes(null) == null);
 assert(roundtripOptionRec(OptionsRec(67.toUByte())) == OptionsRec(67.toUByte()))
 assert(roundtripOptionRec(null) == null);
