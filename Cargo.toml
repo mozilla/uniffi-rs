@@ -39,6 +39,7 @@ members = [
   "bindgen-tests/python",
   "bindgen-tests/python/hash-keys",
   "bindgen-tests/ruby",
+  "bindgen-tests/ruby/keywords",
   "bindgen-tests/swift",
   "bindgen-tests/swift/keywords",
   "bindgen-tests/swift/callbacks-omit-labels",

@@ -153,7 +153,8 @@ values[{{- field_num - 1 -}}]
     make_call = Proc.new do
       uniffi_obj.{{ method.name()|fn_name_rb }}(
         {%- for arg in method.arguments() %}
-        {{ self.lift_rb(arg.name(), arg.as_type().borrow())? }}{% if !loop.last %},{% endif %}
+        {%- let arg_name = arg.name()|var_name_rb %}
+        {{ self.lift_rb(arg_name.as_str(), arg.as_type().borrow())? }}{% if !loop.last %},{% endif %}
         {%- endfor %}
       )
     end

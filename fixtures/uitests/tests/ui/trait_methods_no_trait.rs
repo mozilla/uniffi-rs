@@ -19,6 +19,11 @@ pub enum UdlEnum {
     I { i: i8 },
 }
 
+pub enum UdlDisplayEnum {
+    S { s: String },
+    I { i: i8 },
+}
+
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct UdlRecord {
     s: String,

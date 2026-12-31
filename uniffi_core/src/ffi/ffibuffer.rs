@@ -34,17 +34,12 @@ pub fn alloc(capacity: usize) -> Result<*mut u8> {
         // zero-capacity allocations are UB, return a null pointer instead
         return Ok(ptr::null_mut());
     }
-    if capacity > isize::MAX as usize {
-        bail!("isize overfow when allocating a FFI buffer (attempted capacity: {capacity})");
-    }
     // Use alignment=8 when allocating buffers, that's enough to ensure all items are aligned.
-    //
-    // Safety:
-    //
-    // * capacity is non-zero
-    // * capacity does not overflow `isize`.
-    // * alignment is a non-zero multiple of 8
-    let ptr = unsafe { alloc::alloc(alloc::Layout::from_size_align_unchecked(capacity, 8)) };
+    let Ok(layout) = alloc::Layout::from_size_align(capacity, 8) else {
+        bail!("isize overflow when allocating a FFI buffer (attempted capacity: {capacity})");
+    };
+    // Safety: capacity is non-zero
+    let ptr = unsafe { alloc::alloc(layout) };
     trace!("ffibuffer::alloc {ptr:?} (capacity: {capacity})");
     Ok(ptr)
 }
@@ -64,7 +59,8 @@ pub unsafe fn free(ptr: *mut u8, capacity: usize) {
     trace!("ffibuffer::free {ptr:?}");
     // Safety:
     //
-    // * Layout::from_size_align_unchecked is safe for the same reasons as in the constructor.
+    // * Layout::from_size_align_unchecked is safe because [alloc] succeeded with the same
+    //   capacity, so `Layout::from_size_align(capacity, 8)` returned `Ok`.
     // * The data and layout values are the same as the ones passed in to [alloc]
     unsafe {
         alloc::dealloc(ptr, alloc::Layout::from_size_align_unchecked(capacity, 8));

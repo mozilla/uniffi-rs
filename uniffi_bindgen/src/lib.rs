@@ -280,6 +280,11 @@ pub fn print_repr(library_path: &Utf8Path) -> Result<()> {
 // the library crate name.
 // Note that this is largely a copy of code in uniffi_macros/src/util.rs, but sharing it
 // isn't trivial and it's not particularly complicated so we've just copied it.
+/// Replace `-` with `_`, so that package names and crate names can be compared.
+pub(crate) fn normalize_crate_name(name: &str) -> String {
+    name.replace('-', "_")
+}
+
 fn crate_name_from_cargo_toml(udl_file: &Utf8Path) -> Result<String> {
     #[derive(Deserialize)]
     struct CargoToml {
@@ -307,7 +312,7 @@ fn crate_name_from_cargo_toml(udl_file: &Utf8Path) -> Result<String> {
     let lib_crate_name = cargo_toml
         .lib
         .name
-        .unwrap_or_else(|| cargo_toml.package.name.replace('-', "_"));
+        .unwrap_or_else(|| normalize_crate_name(&cargo_toml.package.name));
 
     Ok(lib_crate_name)
 }

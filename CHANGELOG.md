@@ -28,6 +28,8 @@
   rather than all of them into one. In library mode each crate's module is its `module_name`.
 
 ### What's Fixed
+- Ruby: callback arguments named like Ruby keywords are now escaped consistently in generated
+  callback bodies, so the generated bindings parse correctly ([#3160](https://github.com/mozilla/uniffi-rs/issues/3160)).
 - The result of a foreign async method is now freed if Rust dropped the future before taking it.
   Previously, returned objects, buffers and errors were leaked
   ([#3155](https://github.com/mozilla/uniffi-rs/issues/3155)).
@@ -40,12 +42,20 @@
 - Library mode now finds metadata in static libraries whose symbol index goblin can't read, like
   BSD archives over 4 GiB (`__.SYMDEF_64`), or that have no index at all, by checking every object
   member. Previously it reported that no UniFFI metadata was found.
+- Generating from source (`src:`) now enables the features that enabled features turn on, like
+  `net = ["http"]` with `default = ["net"]`, including `dep/feature` entries. `src:my_app` also
+  finds the features of package `my-app`. Previously items behind those features were silently
+  left out of the bindings ([#3157](https://github.com/mozilla/uniffi-rs/issues/3157)).
 - `UniffiForeignPointerCell::set` is now `unsafe` and requires `T: Sync`. The generated callback
   interface init functions (`uniffi_<namespace>_fn_init_callback_vtable_<name>`) are now
   `unsafe extern "C"` too. Their C ABI is unchanged, but Rust code that calls them needs an
   `unsafe` block.
 - `[bindings.<language>.rename]` is now applied to the return type of constructors as well. 
   Previously the field kept referring to the pre-rename name, referencing a nonexistent class.
+- A type renamed in another crate's `uniffi.toml` is now also renamed where it's nested in an
+  `Option`, `Vec`, `HashMap` or other container. Previously only direct uses were renamed, and the
+  nested ones kept referring to the old, nonexistent name
+  ([#3154](https://github.com/mozilla/uniffi-rs/issues/3154)).
 - A panic while dropping an async future is now caught, like other panics at the FFI boundary.
   Previously, it aborted the process.
 - Swift: an argument whose name is a C keyword, such as an argument renamed to `int` in
@@ -53,6 +63,10 @@
   ([#2805](https://github.com/mozilla/uniffi-rs/issues/2805)).
 - A panic payload that panics when it's dropped no longer aborts the process if the payload of that
   second panic panics too.
+- `uniffi::ffi::ffibuffer::alloc` now returns an error for capacities just below `isize::MAX`
+  that overflow once rounded up to the 8-byte alignment. Previously it passed them to
+  `Layout::from_size_align_unchecked`, which is undefined behavior
+  ([#3173](https://github.com/mozilla/uniffi-rs/issues/3173)).
 - Swift binding generation now formats the generated source file in place and tries the next
   formatter when a command fails.
 - Swift: a method with a `&mut [u8]` / `[ByMutRef] bytes` argument now compiles. The object's
@@ -70,6 +84,10 @@
   record, enum or object renamed with `#[uniffi(name = "...")]`. As with impl blocks, pass the new
   name to the export too: `#[uniffi::export(Debug, name = "RenamedObject")]`
   ([#3024](https://github.com/mozilla/uniffi-rs/issues/3024)).
+- UDL enums with `Traits=(Display)` now export their `Display` method. Previously the export
+  was keyed on `Debug`, so a `Display`-only enum failed at runtime with an undefined symbol and a
+  `Debug`-only enum didn't compile unless it also implemented `Display`
+  ([#3149](https://github.com/mozilla/uniffi-rs/issues/3149)).
 - A UDL file can now end with a `//` comment. Previously the comment was left unparsed and the
   build failed with "Error parsing the IDL"
   (via [#1236](https://github.com/mozilla/uniffi-rs/issues/1236)).

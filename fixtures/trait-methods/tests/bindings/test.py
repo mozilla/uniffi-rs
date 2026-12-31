@@ -146,6 +146,11 @@ class TestTraitEnum(unittest.TestCase):
         self.assertLess(s1, i1)
         self.assertLessEqual(s1, i1)
 
+class TestUdlDisplayEnum(unittest.TestCase):
+    def test_str(self):
+        self.assertEqual(str(UdlDisplayEnum.S("yo")), 'UdlDisplayEnum::S("yo")')
+        self.assertEqual(str(UdlDisplayEnum.I(1)), "UdlDisplayEnum::I(1)")
+
 class TestUdlEnum(unittest.TestCase):
     def test_repr(self):
         m = UdlEnum.S("yo")
