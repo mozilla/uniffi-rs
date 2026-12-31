@@ -1,0 +1,5 @@
+error: UniFFI records must have named fields. To expose a newtype struct, use `uniffi::custom_type!` or `uniffi::custom_newtype!` instead of `uniffi::Record`
+ --> tests/ui/record_unnamed_fields.rs:4:24
+  |
+4 | pub struct TupleRecord(u32);
+  |                        ^^^

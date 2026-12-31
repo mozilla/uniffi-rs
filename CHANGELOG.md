@@ -112,6 +112,9 @@
   generate frozen, hashable values for use as `HashMap` keys and `HashSet` members. Mutable
   generated values remain unhashable by default
   ([#3158](https://github.com/mozilla/uniffi-rs/issues/3158)).
+- Deriving `uniffi::Record` on a tuple struct with fields now gives an error that points at the
+  unnamed field. Previously the macro panicked with "called `Option::unwrap()` on a `None` value"
+  ([#2426](https://github.com/mozilla/uniffi-rs/issues/2426)).
 
 ## v0.33.0 (backend crates: v0.33.0) - (_2026-11-20_)
 
