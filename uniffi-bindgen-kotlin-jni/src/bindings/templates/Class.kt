@@ -92,7 +92,6 @@
 // [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
 
 {%- let type_name = cls.name_kt() %}
-{%- let override_kt = "override" %}
 
 open class {{ cls.name_kt() }} : {{ cls.base_classes|join(", ") }} {
     @Suppress("UNUSED_PARAMETER")

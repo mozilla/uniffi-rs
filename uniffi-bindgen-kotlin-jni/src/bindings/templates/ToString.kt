@@ -2,7 +2,7 @@
 {%- let callable = to_string.callable %}
 {%- let jni_method_name = to_string.jni_method_name %}
 // The local Rust `Display`/`Debug` implementation.
-{{ override_kt }} fun toString(): String {
+override fun toString(): String {
     {% filter indent(4) %}{% include "CallableBody.kt" %}{% endfilter %}
 }
 {%- endif %}

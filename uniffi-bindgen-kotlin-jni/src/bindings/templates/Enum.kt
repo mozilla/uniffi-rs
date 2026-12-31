@@ -1,6 +1,4 @@
 {%- let type_name = en.name_kt() %}
-{#- `final`, otherwise Kotlin generates its own versions for the `data class` variants #}
-{%- let override_kt = "final override" %}
 
 {%- match en.kotlin_kind %}
 {#
@@ -61,7 +59,11 @@ sealed class {{ type_name }}
         val {{ f.name_kt() }}: {{ f.ty.type_kt }}
         {%- if let Some(default) = f.default %} = {{ default.default_kt }}{% endif %},
         {%- endfor -%}
-    ) : {{ type_name }}()
+    ) : {{ type_name }}() {
+        {#- Otherwise Kotlin generates its own `toString`, `equals` and `hashCode` for a `data class` #}
+        {%- let uniffi_trait_methods = en.uniffi_trait_methods %}
+        {% filter indent(8) %}{% include "UniffiTraitMethods.kt" %}{% endfilter %}
+    }
     {%- endif %}
     {% endfor %}
 

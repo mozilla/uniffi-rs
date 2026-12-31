@@ -1,5 +1,4 @@
 {%- let type_name = rec.name_kt() %}
-{%- let override_kt = "override" %}
 {%- if !rec.fields.is_empty() %}
 data class {{ type_name }} (
     {%- for field in rec.fields.iter() %}
