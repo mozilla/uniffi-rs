@@ -54,3 +54,10 @@ assert(
         rec: ExternalRec(a: 67)
     )
 )
+
+// Composite types that contain external types
+let extEnums = [ExternalEnum.one, ExternalEnum.three]
+assert(roundtripExtEnums(ens: extEnums) == extEnums)
+assert(roundtripExtEnumsFromExtTypes(ens: extEnums) == extEnums)
+let boolExtEnumMap = [true: ExternalEnum.one, false: ExternalEnum.two]
+assert(roundtripBoolExtEnumMap(map: boolExtEnumMap) == boolExtEnumMap)

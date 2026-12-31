@@ -129,6 +129,15 @@ class TestExternalTypes < Test::Unit::TestCase
                  UniffiBindgenTests.roundtrip_ext_enums(
                    [Ext::ExternalEnum::ONE, Ext::ExternalEnum::THREE]
                  )
+    assert_equal [Ext::ExternalEnum::ONE, Ext::ExternalEnum::THREE],
+                 ExtTypes.roundtrip_ext_enums_from_ext_types(
+                   [Ext::ExternalEnum::ONE, Ext::ExternalEnum::THREE]
+                 )
+  end
+
+  def test_bool_ext_enum_map
+    map = { true => Ext::ExternalEnum::ONE, false => Ext::ExternalEnum::TWO }
+    assert_equal map, UniffiBindgenTests.roundtrip_bool_ext_enum_map(map)
   end
 
   def test_async_ext_enum

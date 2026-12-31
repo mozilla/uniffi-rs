@@ -42,3 +42,10 @@ assert(
         ExternalRec(67u)
     )
 )
+
+// Composite types that contain external types
+val extEnums = listOf(ExternalEnum.ONE, ExternalEnum.THREE)
+assert(roundtripExtEnums(extEnums) == extEnums)
+assert(roundtripExtEnumsFromExtTypes(extEnums) == extEnums)
+val boolExtEnumMap = mapOf(true to ExternalEnum.ONE, false to ExternalEnum.TWO)
+assert(roundtripBoolExtEnumMap(boolExtEnumMap) == boolExtEnumMap)

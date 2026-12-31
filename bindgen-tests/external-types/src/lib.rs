@@ -103,3 +103,10 @@ pub fn roundtrip_ext_record_from_ext_types(rec: ExternalRec) -> ExternalRec {
 pub fn roundtrip_ext_nested_rec_from_ext_types(rec: ExternalNestedRec) -> ExternalNestedRec {
     rec
 }
+
+// `uniffi-bindgen-tests` also uses `Vec<ExternalEnum>`.
+// Make sure bindings can handle both crates using the same composite type.
+#[uniffi::export]
+pub fn roundtrip_ext_enums_from_ext_types(ens: Vec<ExternalEnum>) -> Vec<ExternalEnum> {
+    ens
+}
