@@ -12,6 +12,14 @@ class TestRecords(unittest.TestCase):
         rec = RecWithUnitField(unit=UnitRec(), a=42)
         self.assertEqual(roundtrip_rec_with_unit_field(rec), rec)
 
+    def test_compare_with_other_types(self):
+        rec = SimpleRec(a=42)
+        for other in (None, 42, UnitRec()):
+            self.assertFalse(rec == other)
+            self.assertTrue(rec != other)
+        self.assertNotIn(rec, [None])
+        self.assertNotEqual(UnitRec(), None)
+
     def test_complex_record(self):
         self.assertEqual(
           roundtrip_complex_rec(
