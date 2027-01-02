@@ -241,6 +241,7 @@ mod test {
             .arg(tempdir)
             .arg("-L")
             .arg(tempdir)
+            .arg("-luniffi_bindgen_tests_swift")
             .args(dependencies.iter().map(|d| format!("-l{d}")))
             .args(sources.iter().map(|s| format!("{s}.swift")));
         let status = command
