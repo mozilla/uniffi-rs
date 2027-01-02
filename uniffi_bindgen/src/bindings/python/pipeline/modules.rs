@@ -12,6 +12,7 @@ pub fn map_namespace(namespace: general::Namespace, context: &Context) -> Result
     let mut child_context = context.clone();
     let context = &mut child_context;
     context.update_from_namespace(&namespace)?;
+    frozen::validate_namespace(&namespace, context.config()?)?;
     let has_async_fns =
         namespace.has_descendant(|callable: &general::Callable| callable.is_async());
 

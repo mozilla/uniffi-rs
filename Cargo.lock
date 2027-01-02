@@ -2319,6 +2319,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "uniffi-fixture-regression-python-hash-keys"
+version = "0.22.0"
+dependencies = [
+ "uniffi",
+]
+
+[[package]]
 name = "uniffi-fixture-regression-swift-dictionary-nesting"
 version = "0.22.0"
 dependencies = [

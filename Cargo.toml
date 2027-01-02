@@ -37,6 +37,7 @@ members = [
   "bindgen-tests/kotlin/enum-payload-clash",
   "bindgen-tests/kotlin/keywords",
   "bindgen-tests/python",
+  "bindgen-tests/python/hash-keys",
   "bindgen-tests/ruby",
   "bindgen-tests/ruby/keywords",
   "bindgen-tests/swift",

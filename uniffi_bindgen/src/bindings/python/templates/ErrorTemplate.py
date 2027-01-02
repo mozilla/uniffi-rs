@@ -22,6 +22,9 @@ class {{ type_name }}:  # type: ignore
         def __repr__(self):
             return "{{ type_name }}.{{ variant_type_name }}({})".format(_uniffi_builtins.repr(_uniffi_builtins.str(self)))
     {%- else %}
+    {%- if e.frozen %}
+    @dataclass(frozen=True, eq=False)
+    {%- endif %}
     class {{ variant_type_name }}(_UniffiTemp{{ type_name }}):
         {{ variant.docstring|docstring(8) -}}
 
@@ -29,8 +32,9 @@ class {{ type_name }}:  # type: ignore
         def __init__(self, *values):
             if _uniffi_builtins.len(values) != {{ variant.fields.len() }}:
                 raise TypeError(f"Expected {{ variant.fields.len() }} arguments, found {_uniffi_builtins.len(values)}")
-            super().__init__(", ".join(_uniffi_builtins.map(_uniffi_builtins.repr, values)))
-            self._values = values
+            _uniffi_builtins.super({{ type_name }}.{{ variant_type_name }}, self).__init__(", ".join(_uniffi_builtins.map(_uniffi_builtins.repr, values)))
+            self._values: typing.Tuple[{% if variant.fields.is_empty() %}(){% else %}{% for field in variant.fields %}{{ field.type_annotation }}{% if !loop.last %}, {% endif %}{% endfor %}{% endif %}]
+            _uniffi_builtins.object.__setattr__(self, "_values", values)
 
         def __getitem__(self, index):
             return self._values[index]
@@ -39,7 +43,7 @@ class {{ type_name }}:  # type: ignore
         __match_args__ = ({% for field in variant.fields %}"_{{ loop.index0 }}"{% if !loop.last %}, {% else if loop.first %},{% endif %}{% endfor %})
     {%-     for field in variant.fields %}
 
-        @property
+        @_uniffi_builtins.property
         def _{{ loop.index0 }}(self) -> {{ field.type_annotation }}:
             return self._values[{{ loop.index0 }}]
     {%-     endfor %}
@@ -47,13 +51,14 @@ class {{ type_name }}:  # type: ignore
     {%-     else %}
         def __init__(self{% for field in variant.fields %}, {{ field.name }}{% endfor %}):
             {%- if !variant.fields.is_empty() %}
-            super().__init__(", ".join([
+            _uniffi_builtins.super({{ type_name }}.{{ variant_type_name }}, self).__init__(", ".join([
                 {%- for field in variant.fields %}
                 "{{ field.name }}={!r}".format({{ field.name }}),
                 {%- endfor %}
             ]))
             {%- for field in variant.fields %}
-            self.{{ field.name }} = {{ field.name }}
+            self.{{ field.name }}: {{ field.type_annotation }}
+            _uniffi_builtins.object.__setattr__(self, "{{ field.name }}", {{ field.name }})
             {%- endfor %}
             {%- else %}
             pass
@@ -74,6 +79,9 @@ class {{ type_name }}:  # type: ignore
 
     {%- endif %}
     _UniffiTemp{{ type_name }}.{{ variant_type_name }} = {{ variant_type_name }} # type: ignore
+    {%- if e.frozen && !e.is_flat %}
+    _uniffi_patch_frozen_dataclass({{ variant_type_name }})
+    {%- endif %}
     {%- endfor %}
 
 {{ type_name }} = _UniffiTemp{{ type_name }} # type: ignore

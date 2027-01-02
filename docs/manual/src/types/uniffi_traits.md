@@ -60,7 +60,7 @@ the entire `Record` or `Enum` will be copied by-value across the FFI.
 This isn't a problem for `Interface`s because exactly one pointer is copied, but data classes serialize and deserialize the entire object, which is expensive for large objects.
 
 Further, UniFFI will automatically generate some of this support when these traits are not specified.
-For example, all bindings will automatically generate simple equality check and hash functions for records which compare/hash each element in the record.
+For example, bindings will automatically generate simple equality check functions for records which compare each element in the record, and most bindings will generate corresponding hash functions. Python records and enums with fields are mutable and unhashable by default; use the [`frozen` Python configuration](../python/configuration.md#frozen-records-and-enums) to make them frozen and hashable.
 However, if you explicitly export the `Eq` trait, these builtin implementations will not be generated and instead will be replaced with a significantly more expensive copy and call into Rust code.
 So if your `Eq` implementation is `#[derive()]`d, you are probably just providing the same semantics with a much slower implementation.
 

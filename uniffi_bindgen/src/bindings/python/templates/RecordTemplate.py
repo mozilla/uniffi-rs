@@ -1,4 +1,8 @@
+{% if rec.frozen -%}
+@dataclass(frozen=True, eq=False)
+{% else -%}
 @dataclass
+{% endif -%}
 class {{ rec.self_type.type_name }}:
     {{ rec.docstring|docstring(4) -}}
     {%- if !rec.fields.is_empty() -%}
@@ -8,19 +12,14 @@ class {{ rec.self_type.type_name }}:
     {%- if !loop.last %}, {% endif %}
     {%- endfor %}):
         {%- for field in rec.fields %}
-        {%- match field.default %}
-        {%- when None %}
-        self.{{ field.name }} = {{ field.name }}
-        {%- when Some(default) %}
-        {%- if default.is_arg_literal() %}
-        self.{{ field.name }} = {{ field.name }}
-        {%- else %}
+        self.{{ field.name }}: {{ field.type_annotation }}
+        {%- if let Some(default) = field.default %}
+        {%- if !default.is_arg_literal() %}
         if {{ field.name }} is {{ default.arg_literal }}:
-            self.{{ field.name }} = {{ default.py_default }}
-        else:
-            self.{{ field.name }} = {{ field.name }}
+            {{ field.name }} = {{ default.py_default }}
         {%- endif %}
-        {%- endmatch %}
+        {%- endif %}
+        _uniffi_builtins.object.__setattr__(self, "{{ field.name }}", {{ field.name }})
         {%- endfor %}
     {%- endif -%}
 
@@ -54,7 +53,17 @@ class {{ rec.self_type.type_name }}:
             return False
         {%- endfor %}
         return True
+
+    {%- if rec.frozen && uniffi_trait_methods.hash_hash.is_none() %}
+
+    def __hash__(self):
+        return _uniffi_builtins.hash(({% for field in rec.fields %}self.{{ field.name }}, {% endfor %}))
     {%- endif %}
+    {%- endif %}
+
+{% if rec.frozen %}
+_uniffi_patch_frozen_dataclass({{ rec.self_type.type_name }})
+{% endif %}
 
 class {{ rec.self_type.ffi_converter_name }}(_UniffiConverterRustBuffer):
     @staticmethod

@@ -113,6 +113,10 @@
 - Python: exporting a function named after a Python builtin, such as `len`, `print` or `bytes`, no longer
   breaks the generated code, which called the exported function instead of the builtin
   ([#3159](https://github.com/mozilla/uniffi-rs/issues/3159)).
+- Python: records and enums with fields can now be listed in `bindings.python.frozen` to
+  generate frozen, hashable values for use as `HashMap` keys and `HashSet` members. Mutable
+  generated values remain unhashable by default
+  ([#3158](https://github.com/mozilla/uniffi-rs/issues/3158)).
 - Deriving `uniffi::Record` on a tuple struct with fields now gives an error that points at the
   unnamed field. Previously the macro panicked with "called `Option::unwrap()` on a `None` value"
   ([#2426](https://github.com/mozilla/uniffi-rs/issues/2426)).

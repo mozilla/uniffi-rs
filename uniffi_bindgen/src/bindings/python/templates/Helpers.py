@@ -87,3 +87,18 @@ def _uniffi_trait_interface_call_with_error(call_status, make_call, write_return
     except Exception as e:
         call_status.code = _UniffiRustCallStatus.CALL_UNEXPECTED_ERROR
         call_status.error_buf = {{ builtin_types.string.ffi_converter_name }}.lower(_uniffi_builtins.repr(e))
+
+
+def _uniffi_patch_frozen_dataclass(cls):
+    def __setattr__(self, name, value):
+        if _uniffi_builtins.type(self) is cls or name in cls.__dataclass_fields__:
+            raise _uniffi_FrozenInstanceError(f"cannot assign to field {name!r}")
+        _uniffi_builtins.super(cls, self).__setattr__(name, value)
+
+    def __delattr__(self, name):
+        if _uniffi_builtins.type(self) is cls or name in cls.__dataclass_fields__:
+            raise _uniffi_FrozenInstanceError(f"cannot delete field {name!r}")
+        _uniffi_builtins.super(cls, self).__delattr__(name)
+
+    cls.__setattr__ = __setattr__
+    cls.__delattr__ = __delattr__

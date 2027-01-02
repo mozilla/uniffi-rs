@@ -15,6 +15,7 @@ mod default;
 mod enums;
 mod error;
 mod ffi_types;
+mod frozen;
 mod interfaces;
 mod modules;
 mod names;

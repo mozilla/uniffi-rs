@@ -36,7 +36,7 @@ class {{ type_name }}:
      # However, we can't set that value yet since we haven't defined the variant classes
      #}
     {%- for variant in e.variants %}
-    {{ variant.name }}: type = None # type: ignore
+    {{ variant.name }}: _uniffi_builtins.type = None # type: ignore
     {%- endfor %}
 
     # For each variant, we have `is_NAME` and `is_name` methods for easily checking
@@ -63,7 +63,11 @@ class {{ type_name }}:
 
 # Each enum variant is a nested class of the enum itself.
 {% for variant in e.variants -%}
+{% if e.frozen -%}
+@dataclass(frozen=True, eq=False)
+{% else -%}
 @dataclass
+{% endif -%}
 class {{ variant.class_name_py }}({{ type_name }}):
     {{ variant.docstring|docstring(8) -}}
 
@@ -71,7 +75,8 @@ class {{ variant.class_name_py }}({{ type_name }}):
     def __init__(self, *values):
         if _uniffi_builtins.len(values) != {{ variant.fields.len() }}:
             raise TypeError(f"Expected {{ variant.fields.len() }} arguments, found {_uniffi_builtins.len(values)}")
-        self._values = values
+        self._values: typing.Tuple[{% if variant.fields.is_empty() %}(){% else %}{% for field in variant.fields %}{{ field.type_annotation }}{% if !loop.last %}, {% endif %}{% endfor %}{% endif %}]
+        _uniffi_builtins.object.__setattr__(self, "_values", values)
 
     def __getitem__(self, index):
         return self._values[index]
@@ -80,7 +85,7 @@ class {{ variant.class_name_py }}({{ type_name }}):
     __match_args__ = ({% for field in variant.fields %}"_{{ loop.index0 }}"{% if !loop.last %}, {% else if loop.first %},{% endif %}{% endfor %})
 {%-     for field in variant.fields %}
 
-    @property
+    @_uniffi_builtins.property
     def _{{ loop.index0 }}(self) -> {{ field.type_annotation }}:
         return self._values[{{ loop.index0 }}]
 {%-     endfor %}
@@ -102,6 +107,12 @@ class {{ variant.class_name_py }}({{ type_name }}):
         if not other.is_{{ variant.name }}():
             return False
         return self._values == other._values
+
+{%-         if e.frozen && uniffi_trait_methods.hash_hash.is_none() %}
+
+    def __hash__(self):
+        return _uniffi_builtins.hash(("{{ variant.name }}", self._values))
+{%-         endif %}
 {%-     endif %}
 
 {%-  else %}
@@ -111,19 +122,14 @@ class {{ variant.class_name_py }}({{ type_name }}):
     {%- if !loop.last %}, {% endif %}
     {%- endfor %}):
     {%- for field in variant.fields %}
-        {%- match field.default %}
-        {%- when None %}
-        self.{{ field.name }} = {{ field.name }}
-        {%- when Some(default) %}
-        {%- if default.is_arg_literal() %}
-        self.{{ field.name }} = {{ field.name }}
-        {%- else %}
+        self.{{ field.name }}: {{ field.type_annotation }}
+        {%- if let Some(default) = field.default %}
+        {%- if !default.is_arg_literal() %}
         if {{ field.name }} is {{ default.arg_literal }}:
-            self.{{ field.name }} = {{ default.py_default }}
-        else:
-            self.{{ field.name }} = {{ field.name }}
+            {{ field.name }} = {{ default.py_default }}
         {%- endif %}
-        {%- endmatch %}
+        {%- endif %}
+        _uniffi_builtins.object.__setattr__(self, "{{ field.name }}", {{ field.name }})
         {# not sure what to do with docstrings - see #2552, suggests putting them after the field init #}
         {{ field.docstring|docstring(8) -}}
     {%- endfor %}
@@ -148,6 +154,12 @@ class {{ variant.class_name_py }}({{ type_name }}):
             return False
         {%- endfor %}
         return True
+
+{%-         if e.frozen && uniffi_trait_methods.hash_hash.is_none() %}
+
+    def __hash__(self):
+        return _uniffi_builtins.hash(("{{ variant.name }}", {% for field in variant.fields %}self.{{ field.name }}, {% endfor %}))
+{%-         endif %}
 {%-     endif %}
 {%-  endif %}
 
@@ -157,6 +169,12 @@ class {{ variant.class_name_py }}({{ type_name }}):
 {% for variant in e.variants -%}
 {{ type_name }}.{{ variant.name }} = {{ variant.class_name_py }}
 {% endfor %}
+
+{% if e.frozen %}
+{% for variant in e.variants %}
+_uniffi_patch_frozen_dataclass({{ type_name }}.{{ variant.name }})
+{% endfor %}
+{% endif %}
 
 {% endif %}
 
