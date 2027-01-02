@@ -1,9 +1,9 @@
-private let UNIFFI_RUST_FUTURE_POLL_READY: Int8 = 0
-private let UNIFFI_RUST_FUTURE_POLL_WAKE: Int8 = 1
+{{ config.isolation_override() }}private let UNIFFI_RUST_FUTURE_POLL_READY: Int8 = 0
+{{ config.isolation_override() }}private let UNIFFI_RUST_FUTURE_POLL_WAKE: Int8 = 1
 
-fileprivate let uniffiContinuationHandleMap = UniffiHandleMap<UnsafeContinuation<Int8, Never>>()
+{{ config.isolation_override() }}fileprivate let uniffiContinuationHandleMap = UniffiHandleMap<UnsafeContinuation<Int8, Never>>()
 
-fileprivate func uniffiRustCallAsync<F, T>(
+{{ config.isolation_override() }}fileprivate func uniffiRustCallAsync<F, T>(
     rustFutureFunc: () -> UInt64,
     pollFunc: (UInt64, @escaping UniffiRustFutureContinuationCallback, UInt64) -> (),
     completeFunc: (UInt64, UnsafeMutablePointer<RustCallStatus>) -> F,
@@ -39,7 +39,7 @@ fileprivate func uniffiRustCallAsync<F, T>(
 
 // Callback handlers for an async calls.  These are invoked by Rust when the future is ready.  They
 // lift the return value or error and resume the suspended function.
-fileprivate func uniffiFutureContinuationCallback(handle: UInt64, pollResult: Int8) {
+{{ config.isolation_override() }}fileprivate func uniffiFutureContinuationCallback(handle: UInt64, pollResult: Int8) {
     if let continuation = try? uniffiContinuationHandleMap.remove(handle: handle) {
         continuation.resume(returning: pollResult)
     } else {
@@ -48,7 +48,7 @@ fileprivate func uniffiFutureContinuationCallback(handle: UInt64, pollResult: In
 }
 
 {%- if ci.has_async_callback_interface_definition() %}
-private func uniffiTraitInterfaceCallAsync<T>(
+{{ config.isolation_override() }}private func uniffiTraitInterfaceCallAsync<T>(
     makeCall: @escaping @Sendable () async throws -> T,
     handleSuccess: @escaping @Sendable (T) -> (),
     handleError: @escaping @Sendable (Int8, RustBuffer) -> (),
@@ -79,7 +79,7 @@ private func uniffiTraitInterfaceCallAsync<T>(
     )
 }
 
-private func uniffiTraitInterfaceCallAsyncWithError<T, E>(
+{{ config.isolation_override() }}private func uniffiTraitInterfaceCallAsyncWithError<T, E>(
     makeCall: @escaping @Sendable () async throws -> T,
     handleSuccess: @escaping @Sendable (T) -> (),
     handleError: @escaping @Sendable (Int8, RustBuffer) -> (),
@@ -110,19 +110,19 @@ private func uniffiTraitInterfaceCallAsyncWithError<T, E>(
 
 // Borrow the callback handle map implementation to store foreign future handles
 // TODO: consolidate the handle-map code (https://github.com/mozilla/uniffi-rs/pull/1823)
-fileprivate let UNIFFI_FOREIGN_FUTURE_HANDLE_MAP = UniffiHandleMap<UniffiForeignFutureTask>()
+{{ config.isolation_override() }}fileprivate let UNIFFI_FOREIGN_FUTURE_HANDLE_MAP = UniffiHandleMap<UniffiForeignFutureTask>()
 
 // Protocol for tasks that handle foreign futures.
 //
 // Defining a protocol allows all tasks to be stored in the same handle map.  This can't be done
 // with the task object itself, since has generic parameters.
-fileprivate protocol UniffiForeignFutureTask {
+{{ config.isolation_override() }}fileprivate protocol UniffiForeignFutureTask {
     func cancel()
 }
 
-extension Task: UniffiForeignFutureTask {}
+{{ config.isolation_override() }}extension Task: UniffiForeignFutureTask {}
 
-private func uniffiForeignFutureDroppedCallback(handle: UInt64) {
+{{ config.isolation_override() }}private func uniffiForeignFutureDroppedCallback(handle: UInt64) {
     do {
         let task = try UNIFFI_FOREIGN_FUTURE_HANDLE_MAP.remove(handle: handle)
         // Set the cancellation flag on the task.  If it's still running, the code can check the
@@ -135,7 +135,7 @@ private func uniffiForeignFutureDroppedCallback(handle: UInt64) {
 }
 
 // For testing
-public func uniffiForeignFutureHandleCount{{ ci.namespace()|class_name }}() -> Int {
+{{ config.isolation_override() }}public func uniffiForeignFutureHandleCount{{ ci.namespace()|class_name }}() -> Int {
     UNIFFI_FOREIGN_FUTURE_HANDLE_MAP.count
 }
 

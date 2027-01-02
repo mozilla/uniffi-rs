@@ -141,6 +141,9 @@ mod test {
         Single,
         // One Swift module per crate, with `separate_modules_per_crate`.
         PerCrate,
+        // One Swift module, isolated to the main actor by default like in new Xcode projects.  The
+        // bindings opt out with `isolation_override`.
+        MainActor,
     }
 
     // The generated Swift modules, each after the modules it imports.
@@ -154,6 +157,7 @@ mod test {
         fn test_dir(self) -> &'static Utf8Path {
             static SINGLE: OnceLock<Utf8PathBuf> = OnceLock::new();
             static PER_CRATE: OnceLock<Utf8PathBuf> = OnceLock::new();
+            static MAIN_ACTOR: OnceLock<Utf8PathBuf> = OnceLock::new();
             match self {
                 Self::Single => SINGLE.get_or_init(|| self.setup("swift", None)),
                 Self::PerCrate => PER_CRATE.get_or_init(|| {
@@ -161,6 +165,9 @@ mod test {
                         "swift-separate-modules",
                         Some("separate-modules.toml".into()),
                     )
+                }),
+                Self::MainActor => MAIN_ACTOR.get_or_init(|| {
+                    self.setup("swift-main-actor", Some("isolation-override.toml".into()))
                 }),
             }
         }
@@ -177,20 +184,38 @@ mod test {
             combine_module_maps(&temp_dir);
             match self {
                 Self::Single => {
-                    compile_module(&temp_dir, "uniffi_bindgen_tests", SWIFT_MODULES, &[])
+                    compile_module(&temp_dir, "uniffi_bindgen_tests", SWIFT_MODULES, &[], &[])
                 }
                 Self::PerCrate => {
                     for (i, module) in SWIFT_MODULES.iter().enumerate() {
-                        compile_module(&temp_dir, module, &[module], &SWIFT_MODULES[..i]);
+                        compile_module(&temp_dir, module, &[module], &SWIFT_MODULES[..i], &[]);
                     }
                 }
+                Self::MainActor => compile_module(
+                    &temp_dir,
+                    "uniffi_bindgen_tests",
+                    SWIFT_MODULES,
+                    &[],
+                    // Isolation errors are only warnings before Swift 6, so always use that version.
+                    // The rest is what Xcode's "Approachable Concurrency" setting enables.
+                    &[
+                        "-swift-version",
+                        "6",
+                        "-default-isolation",
+                        "MainActor",
+                        "-enable-upcoming-feature",
+                        "InferIsolatedConformances",
+                        "-enable-upcoming-feature",
+                        "NonisolatedNonsendingByDefault",
+                    ],
+                ),
             }
             temp_dir
         }
 
         fn libraries(self) -> &'static [&'static str] {
             match self {
-                Self::Single => &["uniffi_bindgen_tests"],
+                Self::Single | Self::MainActor => &["uniffi_bindgen_tests"],
                 Self::PerCrate => SWIFT_MODULES,
             }
         }
@@ -220,7 +245,13 @@ mod test {
     }
 
     // Compile `sources` into the Swift module `module`, which can import `dependencies`.
-    fn compile_module(tempdir: &Utf8Path, module: &str, sources: &[&str], dependencies: &[&str]) {
+    fn compile_module(
+        tempdir: &Utf8Path,
+        module: &str,
+        sources: &[&str],
+        dependencies: &[&str],
+        extra_args: &[&str],
+    ) {
         let mut command = Command::new("swiftc");
         command
             .current_dir(tempdir)
@@ -242,7 +273,8 @@ mod test {
             .arg("-L")
             .arg(tempdir)
             .args(dependencies.iter().map(|d| format!("-l{d}")))
-            .args(sources.iter().map(|s| format!("{s}.swift")));
+            .args(sources.iter().map(|s| format!("{s}.swift")))
+            .args(extra_args);
         let status = command
             .spawn()
             .expect("Failed to spawn `swiftc` when compiling bindings")
@@ -257,7 +289,7 @@ mod test {
     }
 
     fn run_tests(script_filename: &str) {
-        for modules in [Modules::Single, Modules::PerCrate] {
+        for modules in [Modules::Single, Modules::PerCrate, Modules::MainActor] {
             println!("{script_filename} ({modules:?})");
             run_script(modules, script_filename);
         }

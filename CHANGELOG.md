@@ -26,6 +26,10 @@
 - Swift: the new `separate_modules_per_crate` option imports the Swift module of each external type's
   crate, so that each crate's generated `.swift` file can be compiled into its own Swift module
   rather than all of them into one. In library mode each crate's module is its `module_name`.
+- Swift: the new `isolation_override = "nonisolated"` option marks every generated declaration
+  `nonisolated`, so that the bindings can be compiled into a module whose default actor isolation is
+  `MainActor`, like the ones in new Xcode 26 projects
+  ([#2818](https://github.com/mozilla/uniffi-rs/issues/2818)).
 
 ### What's Fixed
 - Python: comparing a record with a value of another type, such as `None`, now returns `False` instead

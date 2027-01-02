@@ -185,6 +185,7 @@ pub struct Config {
     #[serde(default)]
     link_frameworks: Vec<String>,
     separate_modules_per_crate: Option<bool>,
+    isolation_override: Option<IsolationOverride>,
     /// The Swift module of each other crate, by crate name.  Not configurable: it's filled in from
     /// the other crates' `module_name`.
     #[serde(skip)]
@@ -193,6 +194,13 @@ pub struct Config {
     pub(super) exclude: Vec<String>,
     #[serde(default)]
     pub(super) rename: toml::Table,
+}
+
+/// Values for `isolation_override`.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum IsolationOverride {
+    Nonisolated,
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -304,6 +312,18 @@ impl Config {
     /// generated `.swift` files must be compiled together into a single module.
     pub fn separate_modules_per_crate(&self) -> bool {
         self.separate_modules_per_crate.unwrap_or(false)
+    }
+
+    /// The modifier, if any, to put before every file-level declaration so that it doesn't get the
+    /// default actor isolation of the module it's compiled in.
+    ///
+    /// Type aliases and imports can't be isolated, so they don't need it.  Members and nested types
+    /// follow the declaration they're in.
+    pub fn isolation_override(&self) -> &'static str {
+        match self.isolation_override {
+            Some(IsolationOverride::Nonisolated) => "nonisolated ",
+            None => "",
+        }
     }
 
     /// The Swift module that holds the bindings of the crate `crate_name`.

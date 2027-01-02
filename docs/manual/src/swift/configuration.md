@@ -26,6 +26,7 @@ more likely to change than other configurations.
 | `omit_checksums`                     | `false`                  | Whether to omit checking the library checksums as the library is initialized. Changing this will shoot yourself in the foot if you mixup your build pipeline in any way, but might speed up initialization. |
 | `link_frameworks`                    | `[]`                     | The extra frameworks to link this binary against, such as `CoreBluetooth` or `CoreAudio`. Usually only used for interacting with native platform libraries.                                                 |
 | `separate_modules_per_crate`         | `false`                  | Whether to import the Swift module of each external type's crate. Set this if your build system compiles the `.swift` file for each crate into its own module. See [Compiling a Swift module](./module.md#one-module-per-crate). |
+| `isolation_override`                 |                          | Set to `"nonisolated"` to mark every generated declaration `nonisolated`. Set this if the bindings are compiled into a module whose default actor isolation is `MainActor`, as in new Xcode 26 projects. The generated code then needs Swift 6.1 or later. |
 
 [^1]: `namespace` is the top-level namespace from your UDL file.
 

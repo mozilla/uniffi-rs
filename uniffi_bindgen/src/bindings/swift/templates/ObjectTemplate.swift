@@ -8,7 +8,7 @@
 {% include "Protocol.swift" %}
 
 {%- call swift::docstring(obj, 0) %}{% endcall %}
-open class {{ impl_class_name }}: {{ protocol_name }}, {{ config.conformance_list_for_object(obj, is_error) }} {
+{{ config.isolation_override() }}open class {{ impl_class_name }}: {{ protocol_name }}, {{ config.conformance_list_for_object(obj, is_error) }} {
     fileprivate let handle: UInt64
 
     /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
@@ -89,7 +89,7 @@ open class {{ impl_class_name }}: {{ protocol_name }}, {{ config.conformance_lis
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct {{ ffi_converter_name }}: FfiConverter {
+{{ config.isolation_override() }}public struct {{ ffi_converter_name }}: FfiConverter {
     typealias FfiType = UInt64
     typealias SwiftType = {{ type_name }}
 
@@ -126,7 +126,7 @@ public struct {{ ffi_converter_name }}: FfiConverter {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct {{ ffi_converter_name }}: FfiConverter {
+{{ config.isolation_override() }}public struct {{ ffi_converter_name }}: FfiConverter {
     fileprivate static let handleMap = UniffiHandleMap<{{ type_name }}>()
 
     typealias FfiType = UInt64
@@ -166,7 +166,7 @@ public struct {{ ffi_converter_name }}: FfiConverter {
 {%- endif %}
 
 {%- for t in obj.trait_impls() %}
-extension {{impl_class_name}}: {{ self::trait_protocol_name(ci, t.trait_ty)? }} {}
+{{ config.isolation_override() }}extension {{impl_class_name}}: {{ self::trait_protocol_name(ci, t.trait_ty)? }} {}
 {% endfor %}
 
 {#
@@ -176,14 +176,14 @@ an external type by another crate.
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func {{ ffi_converter_name }}_lift(_ handle: UInt64) throws -> {{ type_name }} {
+{{ config.isolation_override() }}public func {{ ffi_converter_name }}_lift(_ handle: UInt64) throws -> {{ type_name }} {
     return try {{ ffi_converter_name }}.lift(handle)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-@Sendable public func {{ ffi_converter_name }}_lower(_ value: {{ type_name }}) -> UInt64 {
+@Sendable {{ config.isolation_override() }}public func {{ ffi_converter_name }}_lower(_ value: {{ type_name }}) -> UInt64 {
     return {{ ffi_converter_name }}.lower(value)
 }
 
@@ -194,7 +194,7 @@ public func {{ ffi_converter_name }}_lift(_ handle: UInt64) throws -> {{ type_na
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct {{ ffi_converter_name }}__as_error: FfiConverterRustBuffer {
+{{ config.isolation_override() }}public struct {{ ffi_converter_name }}__as_error: FfiConverterRustBuffer {
     public static func lift(_ buf: RustBuffer) throws -> {{ type_name }} {
         var reader = createReader(data: Data(rustBuffer: buf))
         return try {{ ffi_converter_name }}.read(from: &reader)
@@ -217,14 +217,14 @@ public struct {{ ffi_converter_name }}__as_error: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func {{ ffi_converter_name }}__as_error_lift(_ buf: RustBuffer) throws -> {{ type_name }} {
+{{ config.isolation_override() }}public func {{ ffi_converter_name }}__as_error_lift(_ buf: RustBuffer) throws -> {{ type_name }} {
     return try {{ ffi_converter_name }}__as_error.lift(buf)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-@Sendable public func {{ ffi_converter_name }}__as_error_lower(_ value: {{ type_name }}) -> RustBuffer {
+@Sendable {{ config.isolation_override() }}public func {{ ffi_converter_name }}__as_error_lower(_ value: {{ type_name }}) -> RustBuffer {
     return {{ ffi_converter_name }}__as_error.lower(value)
 }
 

@@ -1,0 +1,4 @@
+# Global config for running the tests with bindings that are compiled into a module where
+# declarations are isolated to the main actor by default.
+[defaults.bindings.swift]
+isolation_override = "nonisolated"

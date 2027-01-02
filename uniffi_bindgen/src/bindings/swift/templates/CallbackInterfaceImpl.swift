@@ -1,7 +1,7 @@
 {%- let trait_impl=format!("UniffiCallbackInterface{}", name) %}
 
 // Put the implementation in a struct so we don't pollute the top-level namespace
-fileprivate struct {{ trait_impl }} {
+{{ config.isolation_override() }}fileprivate struct {{ trait_impl }} {
 
     // Create the VTable using a series of closures.
     // Swift automatically converts these into C callback functions.
@@ -135,6 +135,6 @@ fileprivate struct {{ trait_impl }} {
     }()
 }
 
-private func {{ callback_init }}() {
+{{ config.isolation_override() }}private func {{ callback_init }}() {
     {{ ffi_init_callback.name() }}({{ trait_impl }}.vtablePtr)
 }
