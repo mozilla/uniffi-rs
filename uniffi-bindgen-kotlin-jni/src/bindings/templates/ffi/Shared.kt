@@ -44,5 +44,5 @@ object Scaffolding {
     @JvmStatic external fun uniffiKotlinFutureComplete(kotlinFuture: kotlin.Long, resultCode: kotlin.Int)
 }
 
-{%- let type_definitions = root.non_user_type_definitions %}
+{%- let type_definitions = root.shared_ffi_package_type_definitions %}
 {%- include "ffi/TypeDefinitions.kt" %}

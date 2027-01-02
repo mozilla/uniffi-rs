@@ -18,6 +18,7 @@ pub fn map_type_node(type_node: general::TypeNode, context: &Context) -> Result<
         type_kt: type_kt(ty, context)?,
         jni_signature: jni_signature(ty, false, context)?,
         has_from_unexpected_callback_error_impl: type_node.has_from_unexpected_callback_error_impl,
+        rust_calls_lift_kt: context.types_where_rust_calls_lift_kt.contains(ty),
         ty: type_node.ty.map_node(context)?,
         ffi_types,
     })
@@ -411,6 +412,11 @@ impl TypeNode {
         }
     }
 
+    /// Static Rust variable to call the Kotlin lift function from Rust
+    pub fn lift_kt_from_rust_var(&self) -> String {
+        format!("UNIFFI_CACHED_LIFT_KT_{}", self.id)
+    }
+
     /// Function to lower this type
     ///
     /// This converts the high-level type into one or more FfiTypes.
@@ -671,6 +677,10 @@ impl TypeDefinition {
             TypeDefinition::External(e) => e.self_type.id,
             TypeDefinition::Simple(tn) => tn.id,
         }
+    }
+
+    pub fn is_external(&self) -> bool {
+        matches!(self, TypeDefinition::External { .. })
     }
 }
 

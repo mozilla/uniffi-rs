@@ -6,7 +6,7 @@ use ext_types::{
     ExternalCustomType, ExternalEnum, ExternalError, ExternalInterface, ExternalNestedRec,
     ExternalRec, ExternalUrl, NestedExternalInterface, NestedExternalRec, WrappedExternalNestedRec,
 };
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 use uniffi_bindgen_tests_mid_types::MidRec;
 
 #[uniffi::export]
@@ -64,6 +64,14 @@ pub fn roundtrip_maybe_ext_enum(en: Option<ExternalEnum>) -> Option<ExternalEnum
 #[uniffi::export]
 pub fn roundtrip_ext_enums(ens: Vec<ExternalEnum>) -> Vec<ExternalEnum> {
     ens
+}
+
+/// Combines an external type with a builtin type that the external crate doesn't use itself
+#[uniffi::export]
+pub fn roundtrip_bool_ext_enum_map(
+    map: HashMap<bool, ExternalEnum>,
+) -> HashMap<bool, ExternalEnum> {
+    map
 }
 
 #[uniffi::export]

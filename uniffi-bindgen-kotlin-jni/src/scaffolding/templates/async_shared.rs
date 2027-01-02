@@ -39,15 +39,14 @@ struct UniffiRustFutureContinutation {
 // It's safe to pass `jobject` pointers to another thread
 unsafe impl ::std::marker::Send for UniffiRustFutureContinutation {}
 
+static UNIFFI_CONTINUATION_RESUME: uniffi_jni::CachedStaticMethod = uniffi_jni::CachedStaticMethod::new(
+    c"uniffiContinuationResume",
+    c"(Lkotlin/coroutines/Continuation;)V",
+);
 impl uniffi::RustFutureCallback for UniffiRustFutureContinutation {
     fn invoke(self, _poll: uniffi::RustFuturePoll) {
         // Note: we ignore the `poll` value.  These bindings don't use it, instead they check the
         // return value of the poll function to know when the future is ready.
-        static UNIFFI_CONTINUATION_RESUME: uniffi_jni::CachedStaticMethod = uniffi_jni::CachedStaticMethod::new(
-            &UNIFFI_SCAFFOLDING,
-            c"uniffiContinuationResume",
-            c"(Lkotlin/coroutines/Continuation;)V",
-        );
         unsafe {
             uniffi_jni::attach_current_thread(uniffi_get_global_jvm(), |env| {
                 UNIFFI_CONTINUATION_RESUME.call_void(env, [

@@ -69,7 +69,7 @@ unsafe extern "system" fn Java_{{ package.jni_symbol_name() }}_uniffi_Scaffoldin
     uniffi_jni::rust_call_with_env(env, |env| {
         let b = {{ box_.lift_from_handle_fn_rs() }}(handle);
         let lowered = {{ box_.inner.lower_fn_rs() }}(env, *b)?;
-        {{ package.lift_kt_from_rust_var(box_.inner) }}.call_object(
+        {{ box_.inner.lift_kt_from_rust_var() }}.call_object(
             env,
             [
                 {%- for (var, ffi_type) in box_.inner.ffi_values_rs("lowered") %}

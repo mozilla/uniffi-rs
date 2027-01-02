@@ -198,20 +198,56 @@ Errors/exceptions are handled using JNI rather than `uniffi::RustCallStatus`.
 Rust constructs the error value by calling the Kotlin lift function.
 Rust then calls the JNI `Throw` function to cause the current call to throw.
 
-# Kotlin `uniffi` package
+# Kotlin `uniffi` packages
 
-This is a generated package that contains all the FFI functions.
-Putting these functions here has some advantages over our current system:
+UniFFI generates packages named "uniffi" which contain FFI functions.
+Putting FFI functions in a separate package has some advantages over our current system:
 
 * **Less namespace pollution**.
   With `uniffi-bindgen-kotlin` have to add public functions for UniFFI-internal operations.
   These functions need to be public to make external types work.
   However, it feels slightly wrong for them to end up in the consumer-facing package.
-  Putting these functions in the `uniffi` package feels better.
+  It feels better to put these functions in a separate package that's clearly for internal use.
 * **Less duplication**.
-  If multiple crates use `Vec<u8>` in their interfaces, we'll only need to define 1 read and 1 write function.
-* **Simplified external types**.
-  We don't need to map namespaces to package names to find the right function.
+  If multiple crates use `Vec<u8>` in their interfaces, we can use the FFI code from the shared
+  package rather than generating FFI functions for each package
+
+We generate multiple FFI packages for each project.
+One for each Rust crate, named `[kotlin_package_path].uniffi` and
+one named `uniffi` with shared FFI code.
+
+Without this split, the generated code would need to always be built
+and packaged together in a single JAR file.
+With this split, users can build separate JARs:
+  * A shared JAR containing the `uniffi` package
+  * A JAR for Rust crate containing the main Kotlin package and `[package].uniffi`.
+    This will depend on the shared package as well as generated packages that correspond to Rust
+    dependencies.
+
+## De-duplicating FFI functions
+
+If possible, we want to define FFI functions in only one `uniffi` package.
+`uniffi-bindgen-kotlin-jni` uses a couple techniques to achieve this:
+
+* **FFI functions for non-user types are defined in the shared `uniffi` package.**
+  For example: `u8`, `Vec<String>`, `HashMap<String, Duration>`.
+  All packages that use these types will use the FFI functions from the `uniffi` package.
+  To be precise: they create an inline function that forwards to the original FFI function.
+* **FFI functions for user-defined types are usually defined in the `uniffi` package
+  for the crate where the Rust type is defined.**
+  This applies to the user-defined type itself
+  as well as composite types that contain that type and no other user-defined types.
+  For example: The Rust crate `mycrate` defines `MyRecord`
+  and is mapped to the Kotlin `com.myorg.mycrate` package.
+  The FFI functions for `MyRecord`, `Vec<MyRecord>` and `HashMap<u8, MyRecord>` will be defined in `com.myorg.mycrate.uniffi`.
+  Crates that use MyRecord as an external type will use the FFI functions from `com.myorg.mycrate.uniffi`.
+  Note that this is true regardless of whether `Vec<MyRecord>` is used in `mycrate`'s API.
+* **FFI functions for types that contain multiple user-defined types stay duplicated.**
+  `HashMap` contains both a key type and a value type and both can be user types,
+  for example `HashMap<Record, RecordFromAnotherCrate>`.
+  There is no simple way to de-duplicate the FFI functions for these types
+  and support the JAR splitting described above.
+  In this case, each package that uses the map will define their own FFI functions.
 
 # Custom types
 

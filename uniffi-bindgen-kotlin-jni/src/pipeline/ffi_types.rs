@@ -127,6 +127,10 @@ impl FfiTypeOracle {
         })
     }
 
+    pub fn lowers_to_primitive(&self, ty: &Type) -> Result<bool> {
+        self.get_ffi_types(ty).map(|ffi_types| ffi_types.len() == 1)
+    }
+
     pub fn add_type_definitions(
         &mut self,
         sorted_type_definitions: &[general::TypeDefinition],
