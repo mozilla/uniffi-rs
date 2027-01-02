@@ -103,6 +103,7 @@
 - Swift: the generated `RustBuffer` initializer now takes `uniffiBytes:` instead of `bytes:`, so it
   no longer clashes with the `Data.bytes` property added in Swift 6.2
   ([#2803](https://github.com/mozilla/uniffi-rs/issues/2803)).
+- Kotlin and Swift: Fixed handling `Box<T>` where the `T` type was never used in the exported API.
 - String defaults are now escaped in the generated code. A backslash, a double quote, a control
   character, `$` in Kotlin or `#{` in Ruby gave a wrong value or code that didn't compile. This also
   means that an escape sequence in a UDL default, like `"a\nb"`, is no longer interpreted by the
