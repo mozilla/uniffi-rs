@@ -1,4 +1,5 @@
 from test_package.uniffi_bindgen_tests import *
+import asyncio
 import unittest
 
 class TestFutures(unittest.IsolatedAsyncioTestCase):
@@ -84,6 +85,23 @@ class TestFutures(unittest.IsolatedAsyncioTestCase):
         # The previcalls created a bunch of callback interface references.  Make sure they've been cleaned
         # up and the only remaining reference is for our `cbi` variable.
         self.assertEqual(AsyncCallbackImpl.ref_count, 1)
+
+    async def test_future_dropped_on_other_thread(self):
+        class AsyncCallbackImpl(TestAsyncCallbackInterface):
+            def __init__(self):
+                self.cancelled = asyncio.Event()
+
+            async def noop(self):
+                try:
+                    await asyncio.sleep(60)
+                except asyncio.CancelledError:
+                    self.cancelled.set()
+                    raise
+
+        cbi = AsyncCallbackImpl()
+        await drop_test_async_callback_interface_noop_on_other_thread(cbi)
+        # Nothing else wakes up the event loop before the timeout, so dropping the future has to.
+        await asyncio.wait_for(cbi.cancelled.wait(), timeout=5)
 
     async def test_boxed_future_callback_interface(self):
         # A callback interface whose async method is a hand-written boxed future (no

@@ -8,7 +8,7 @@
 
 use crate::callback_interfaces::CallbackInterfaceNumbers;
 use crate::errors::TestError;
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, sync::Arc, thread, time::Duration};
 
 #[uniffi::export]
 pub async fn async_roundtrip_u8(v: u8) -> u8 {
@@ -154,6 +154,23 @@ pub async fn invoke_test_async_callback_interface_throw_if_equal(
     numbers: CallbackInterfaceNumbers,
 ) -> Result<CallbackInterfaceNumbers, TestError> {
     cbi.throw_if_equal(numbers).await
+}
+
+/// Start `TestAsyncCallbackInterface::noop`, then drop its future on another thread
+///
+/// The foreign side must block in `noop` until it's cancelled.
+#[uniffi::export]
+pub async fn drop_test_async_callback_interface_noop_on_other_thread(
+    cbi: Box<dyn TestAsyncCallbackInterface>,
+) {
+    let mut future = Box::pin(async move { cbi.noop().await });
+    // Poll once to start the foreign call
+    assert!(futures::poll!(&mut future).is_pending());
+    thread::spawn(move || {
+        // Give the foreign event loop time to go idle
+        thread::sleep(Duration::from_millis(100));
+        drop(future);
+    });
 }
 
 /// Async callback interface with fallible methods that return primitive, string and optional
