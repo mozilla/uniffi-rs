@@ -89,6 +89,13 @@ class TestCoverall < Test::Unit::TestCase
     assert_equal 0, Coverall.get_num_alive
   end
 
+  def test_dict_equality_with_other_types
+    d = Coverall.create_none_dict
+    assert_equal(d, Coverall.create_none_dict)
+    assert_not_equal(d, nil)
+    assert_not_equal(d, 'text')
+  end
+
   def test_constructors
     GC.start
     assert_equal(Coverall.get_num_alive, 0)

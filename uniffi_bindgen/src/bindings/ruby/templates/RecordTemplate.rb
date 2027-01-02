@@ -19,6 +19,7 @@ class {{ rec.name()|class_name_rb }}
   {%- let trait_methods = rec.uniffi_trait_methods() %}
   {%- if trait_methods.eq_eq.is_none() %}
   def ==(other)
+    return false unless other.is_a?(self.class)
     {%- for field in rec.fields() %}
     if @{{ field.name()|var_name_rb }} != other.{{ field.name()|var_name_rb }}
       return false

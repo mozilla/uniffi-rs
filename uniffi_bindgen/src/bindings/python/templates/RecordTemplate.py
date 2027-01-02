@@ -46,10 +46,8 @@ class {{ rec.self_type.type_name }}:
 
     {%- if uniffi_trait_methods.eq_eq.is_none() %}
     def __eq__(self, other):
-        {%- if rec.frozen %}
         if not _uniffi_builtins.isinstance(other, {{ rec.self_type.type_name }}):
             return NotImplemented
-        {%- endif %}
         {%- for field in rec.fields %}
         if self.{{ field.name }} != other.{{ field.name }}:
             return False
