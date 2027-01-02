@@ -228,7 +228,7 @@ impl FnSignature {
         let v = Ident::new("v", Span::mixed_site());
         let e = Ident::new("e", Span::mixed_site());
         let arg_lifts = self.args.iter().map(|arg| {
-            let ident = &arg.ident;
+            let ident = arg.scaffolding_ident();
             let try_lift = ffiops::try_lift(&arg.ty);
             let name = &arg.name;
             quote! {
@@ -309,7 +309,7 @@ impl FnSignature {
     /// Scaffolding parameters expressions for each of our arguments
     pub fn scaffolding_param_names(&self) -> impl Iterator<Item = TokenStream> + '_ {
         self.args.iter().map(|a| {
-            let ident = &a.ident;
+            let ident = a.scaffolding_ident();
             quote! { #ident }
         })
     }
@@ -669,6 +669,14 @@ impl NamedArg {
         let ident = &self.ident;
         let ty = &self.ty;
         quote! { #ident: #ty }
+    }
+
+    /// Name of the scaffolding function's parameter for this Arg
+    ///
+    /// This is prefixed, otherwise an argument with the same name as the exported function would
+    /// shadow it in the scaffolding function.
+    pub(crate) fn scaffolding_ident(&self) -> Ident {
+        Ident::new(&format!("uniffi_{}", self.name), self.ident.span())
     }
 
     pub(crate) fn arg_metadata(&self) -> syn::Result<TokenStream> {

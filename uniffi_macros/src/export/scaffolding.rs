@@ -271,6 +271,7 @@ pub(super) fn gen_ffi_function(
         };
         quote! {
             #[doc(hidden)]
+            #[allow(non_snake_case)] // `scaffolding_ident()` can generate non-snake-case names in corner cases.
             #[unsafe(no_mangle)]
             pub extern "C" fn #ffi_ident(
                 #(#param_names: #param_types,)*
@@ -311,6 +312,7 @@ pub(super) fn gen_ffi_function(
 
         quote! {
             #[doc(hidden)]
+            #[allow(non_snake_case)] // `scaffolding_ident()` can generate non-snake-case names in corner cases.
             #[unsafe(no_mangle)]
             pub extern "C" fn #ffi_ident(#(#param_names: #param_types,)*) -> ::uniffi::Handle {
                 ::uniffi::deps::trace!("calling: {}", #name);
