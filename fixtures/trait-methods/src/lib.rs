@@ -199,6 +199,25 @@ impl Hash for TraitEnum {
 }
 
 #[derive(Debug)]
+pub enum UdlError {
+    Oops { reason: String },
+}
+
+impl std::fmt::Display for UdlError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Oops { reason } => write!(f, "oops: {reason}"),
+        }
+    }
+}
+
+fn throw_udl_error() -> Result<(), UdlError> {
+    Err(UdlError::Oops {
+        reason: "no".to_string(),
+    })
+}
+
+#[derive(Debug)]
 pub enum UdlEnum {
     S { s: String },
     I { i: i8 },

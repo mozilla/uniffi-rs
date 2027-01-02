@@ -96,6 +96,9 @@
 - A UDL file can now end with a `//` comment. Previously the comment was left unparsed and the
   build failed with "Error parsing the IDL"
   (via [#1236](https://github.com/mozilla/uniffi-rs/issues/1236)).
+- `Traits` on a UDL `[Error]` now export the trait methods, like they do for `[Enum]`.
+  Previously nothing was exported, so the bindings referenced functions missing from the library
+  and failed at load time ([#3150](https://github.com/mozilla/uniffi-rs/issues/3150)).
 - Kotlin, Swift and Ruby: renaming a callback interface in `uniffi.toml` now works. The bindings
   looked up the vtable init function under the new name, which the library doesn't export, and
   renames of the callback interface's methods were ignored once the interface itself was renamed
