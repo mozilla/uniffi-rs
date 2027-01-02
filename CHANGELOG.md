@@ -28,6 +28,9 @@
   rather than all of them into one. In library mode each crate's module is its `module_name`.
 
 ### What's Fixed
+- Python: comparing a record with a value of another type, such as `None`, now returns `False` instead
+  of raising an `AttributeError`. This also affected comparing two records when only one of them has
+  an optional nested record set.
 - Ruby: callback arguments named like Ruby keywords are now escaped consistently in generated
   callback bodies, so the generated bindings parse correctly ([#3160](https://github.com/mozilla/uniffi-rs/issues/3160)).
 - Ruby: comparing a record with a value of another type, such as `nil`, now returns `false`.
