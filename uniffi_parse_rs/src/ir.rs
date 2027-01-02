@@ -10,10 +10,15 @@ use syn::{ext::IdentExt, Ident, Path};
 use uniffi_meta::MetadataGroup;
 
 use crate::{
-    cfg_select::resolve_cfg_select_macros, items::resolve_simple_items,
-    macros::resolve_uniffi_macros, paths::LookupCache, remote_types::resolve_remote_items,
-    trait_impls::resolve_trait_items, CompileEnv, Error, ErrorKind::*, Item, MetadataGroupMap,
-    Module, RPath, Result,
+    cfg_select::resolve_cfg_select_macros,
+    items::resolve_simple_items,
+    macros::resolve_uniffi_macros,
+    paths::LookupCache,
+    remote_types::{check_use_remote_types, resolve_remote_items},
+    trait_impls::resolve_trait_items,
+    CompileEnv, Error,
+    ErrorKind::*,
+    Item, MetadataGroupMap, Module, RPath, Result,
 };
 
 /// Intermediate representation of the interface
@@ -29,7 +34,7 @@ pub struct Ir {
     /// Each crate has its own entries, since more than one crate can declare a remote type for
     /// the same item.
     pub remote_type_paths: HashMap<(String, String), Path>,
-    /// Crates that we haven't parsed, but that we need to resolve paths
+    /// Crates that we need to resolve paths, [Self::unparsed_crates] filters out the parsed ones
     pub unparsed_crates: BTreeSet<String>,
 }
 
@@ -127,17 +132,22 @@ impl Ir {
             .map(|crate_root| (RPath::new(&crate_root.module), crate_root.module()))
     }
 
+    /// Like [Self::crate_roots_and_paths], without the crates that we only parsed to resolve paths
+    pub fn metadata_crate_roots(&self) -> impl Iterator<Item = (RPath<'_>, &Module)> {
+        self.crate_roots
+            .values()
+            .filter(|crate_root| !crate_root.remote)
+            .map(|crate_root| (RPath::new(&crate_root.module), crate_root.module()))
+    }
+
     pub fn crate_roots_mut(&mut self) -> impl Iterator<Item = &mut Module> {
         self.crate_roots.values_mut().map(CrateRoot::module_mut)
     }
 
     pub fn into_metadata_group_map(self) -> Result<MetadataGroupMap> {
         let mut cache = LookupCache::default();
-        self.crate_roots
-            .values()
-            // We only parsed these crates to resolve paths
-            .filter(|crate_root| !crate_root.remote)
-            .map(|crate_root| (RPath::new(&crate_root.module), crate_root.module()))
+        check_use_remote_types(&self, &mut cache)?;
+        self.metadata_crate_roots()
             .map(|(mut module_path, module)| {
                 let mut group = MetadataGroup {
                     namespace: uniffi_meta::NamespaceMetadata {

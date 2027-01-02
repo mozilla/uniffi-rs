@@ -4,6 +4,7 @@
 
 use std::fmt;
 
+use proc_macro2::Span;
 use syn::{ext::IdentExt, Ident, ItemType, LitStr, Path};
 
 use crate::{
@@ -186,6 +187,20 @@ impl Item {
             Item::CustomType(c) => c.macro_call.remote,
             _ => false,
         }
+    }
+
+    /// Span of the item's declaration, from the first attribute to the ident
+    pub fn declaration_span(&self) -> Option<Span> {
+        let ident_span = self.ident()?.span();
+        let attrs_span = match self {
+            Item::Record(rec) => rec.attrs.span,
+            Item::Enum(en) => en.attrs.span,
+            Item::Object(o) => o.attrs.span,
+            _ => None,
+        };
+        attrs_span
+            .and_then(|span| span.join(ident_span))
+            .or(Some(ident_span))
     }
 
     /// Check if two refs point to the same item
