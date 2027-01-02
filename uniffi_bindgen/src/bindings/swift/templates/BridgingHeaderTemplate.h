@@ -64,7 +64,12 @@ typedef
 {% when FfiDefinition::Struct(struct_item) %}
 typedef struct {{ struct_item.name()|ffi_struct_name }} {
     {%- for field in struct_item.fields() %}
+    {#- The first two vtable entries are the built-in free and clone callbacks. #}
+    {%- if struct_item.name().starts_with("VTableCallbackInterface") && loop.index0 >= 2 %}
+    {{ field.type_().borrow()|header_ffi_type_name }} {{ field.name()|vtable_field_name(struct_item.fields()) }};
+    {%- else %}
     {{ field.type_().borrow()|header_ffi_type_name }} {{ field.name()|var_name }};
+    {%- endif %}
     {%- endfor %}
 } {{ struct_item.name()|ffi_struct_name }};
 {% when FfiDefinition::Function(func) %}

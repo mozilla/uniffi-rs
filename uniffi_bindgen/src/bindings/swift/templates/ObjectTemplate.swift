@@ -119,6 +119,7 @@ public struct {{ ffi_converter_name }}: FfiConverter {
 {%- let callback_handler = format!("uniffiCallbackInterface{}", name) %}
 {%- let callback_init = format!("uniffiCallbackInit{}", name) %}
 {%- let vtable = obj.vtable().expect("trait interface should have a vtable") %}
+{%- let vtable_struct = obj.vtable_definition().expect("trait interface should have a vtable") %}
 {%- let vtable_methods = obj.vtable_methods() %}
 {%- let ffi_init_callback = obj.ffi_init_callback() %}
 {% include "CallbackInterfaceImpl.swift" %}

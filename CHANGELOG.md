@@ -9,6 +9,9 @@
 - `uniffi-bindgen-kotlin-jni` now supports `bindings.kotlin.loader_function` for loading the
   native library with a custom Kotlin function.
 
+- Swift bridging headers now prefix callback vtable method fields with `uniffi_` so that
+  Swift and C keywords such as `open` and `int` compile correctly (#3153).
+
 [All changes in [[UnreleasedUniFFIVersion]]](https://github.com/mozilla/uniffi-rs/compare/v0.33.0...HEAD).
 
 ### What's New

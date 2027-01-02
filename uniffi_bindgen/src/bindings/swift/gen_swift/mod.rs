@@ -919,6 +919,28 @@ impl SwiftCodeOracle {
         nm.as_ref().to_string().to_lower_camel_case()
     }
 
+    /// Prefix user-defined method names to avoid C and Swift keywords.
+    fn vtable_field_name(&self, nm: &str, fields: &[FfiField]) -> String {
+        let prefixed = |name: &str| {
+            name.strip_prefix("uniffi_")
+                .map(|suffix| format!("uniffi_{}", self.var_name(suffix)))
+        };
+        if let Some(name) = prefixed(nm) {
+            return name;
+        }
+
+        let mut name = format!("uniffi_{}", self.var_name(nm));
+        // A method like `open` can coexist with a method named `uniffi_open`.
+        while fields
+            .iter()
+            .skip(2)
+            .any(|field| prefixed(field.name()).as_ref() == Some(&name))
+        {
+            name.push('_');
+        }
+        name
+    }
+
     /// Get the idiomatic Swift rendering of an individual enum variant.
     fn enum_variant_name<S: AsRef<str>>(&self, nm: S) -> String {
         nm.as_ref().to_string().to_lower_camel_case()
@@ -1217,6 +1239,15 @@ pub mod filters {
         Ok(quote_general_keyword(oracle().fn_name(nm)))
     }
 
+    #[askama::filter_fn]
+    pub fn vtable_field_name(
+        nm: &str,
+        _: &dyn askama::Values,
+        fields: &[FfiField],
+    ) -> Result<String, askama::Error> {
+        Ok(oracle().vtable_field_name(nm, fields))
+    }
+
     /// Get the idiomatic Swift rendering of a variable name.
     #[askama::filter_fn]
     pub fn var_name(nm: &str, _: &dyn askama::Values) -> Result<String, askama::Error> {
@@ -1346,6 +1377,41 @@ mod tests {
             "module_name = \"test\"\ngenerate_codable_types = [{types}]"
         ))
         .unwrap()
+    }
+
+    #[test]
+    fn callback_method_fields_are_prefixed_in_the_header_and_swift() {
+        let ci = ComponentInterface::from_webidl(
+            r#"
+            namespace test {};
+            callback interface Door {
+                void open();
+                void int();
+                void close_door();
+                void uniffi_free();
+                void uniffi_open();
+                void uniffi_close-door();
+            };
+            "#,
+            "test",
+        )
+        .unwrap();
+        let config: Config = toml::from_str(r#"module_name = "test""#).unwrap();
+        let header = generate_header(&config, &ci).unwrap();
+        let swift = generate_swift(&config, &ci).unwrap();
+
+        for name in ["open_", "int", "closeDoor_", "free", "open", "closeDoor"] {
+            assert!(header.contains(&format!("_Nonnull uniffi_{name};")));
+            assert!(swift.contains(&format!("uniffi_{name}: {{")));
+        }
+        assert!(header.contains("UniffiCallbackInterfaceFree _Nonnull uniffiFree;"));
+        assert!(header.contains("UniffiCallbackInterfaceClone _Nonnull uniffiClone;"));
+        assert!(header.contains("UniffiForeignFutureDroppedCallback _Nonnull free;"));
+        assert!(header.contains("uint64_t handle;"));
+        assert!(header.contains("uint8_t returnValue;"));
+        assert!(header.contains("RustCallStatus callStatus;"));
+        assert!(swift.contains("func `open`("));
+        assert!(swift.contains("uniffiObj.`open`("));
     }
 
     #[test]
