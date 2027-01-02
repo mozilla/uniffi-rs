@@ -17,10 +17,16 @@ assert(roundtripCustomType3(custom3: i).getValue() == 67)
 assert(roundtripCustomType1Opt(custom1: 100) == 100)
 assert(roundtripCustomType2Opt(custom2: ["value": 200]) == ["value": 200])
 assert(roundtripCustomType3Opt(custom3: i)?.getValue() == 67)
+assert(roundtripCustomType4Opt(custom4: 67) == 67)
+assert(roundtripCustomType5Opt(custom5: 67) == 67)
+assert(roundtripCustomType6Opt(custom6: 67) == 67)
 
 assert(roundtripCustomType1Opt(custom1: nil) == nil)
 assert(roundtripCustomType2Opt(custom2: nil) == nil)
 assert(roundtripCustomType3Opt(custom3: nil) == nil)
+assert(roundtripCustomType4Opt(custom4: nil) == nil)
+assert(roundtripCustomType5Opt(custom5: nil) == nil)
+assert(roundtripCustomType6Opt(custom6: nil) == nil)
 
 assert(try! tryRoundtripCustomType1(custom1: 100) == 100)
 do {
